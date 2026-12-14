@@ -339,7 +339,7 @@
         <p class="subtitle">Open Multi-Source Fact-Verification & Conflict-Auditing Agent (AC-BF-1054 · Planner → MCP Researcher → Verifier)</p>
       </div>
       <div class="header-links">
-        <button type="button" class="manifest-link" onclick="toggleByok()">BYOK / LLM Router</button>
+        <button type="button" class="manifest-link" onclick="toggleByok(true)">🔑 API Key 设置 (BYOK)</button>
         <a class="manifest-link" href="/agent-manifest.json" target="_blank" rel="noopener">GET /agent-manifest.json ↗</a>
         <a class="manifest-link" href="/.well-known/agent.json" target="_blank" rel="noopener">/.well-known/agent.json ↗</a>
       </div>
@@ -350,15 +350,15 @@
 
       <div class="row">
         <div>
-          <label for="topic">Claim / Research Question to Verify</label>
+          <label for="topic">Claim / Research Question to Verify (核验问题)</label>
           <input id="topic" type="text" placeholder="Enter a high-stakes financial, regulatory, or research claim..." />
         </div>
         <div>
-          <label for="provider">LLM / Execution Mode</label>
-          <select id="provider" onchange="saveRouterPrefs()">
-            <option value="demo">Demo Sandbox (Zero Quota)</option>
-            <option value="deepseek">DeepSeek (Live)</option>
-            <option value="gemini">Google Gemini (Live)</option>
+          <label for="provider">LLM / Execution Mode (推理模式)</label>
+          <select id="provider" onchange="onProviderChange()">
+            <option value="demo">Demo Sandbox (零额度内置演示)</option>
+            <option value="deepseek">DeepSeek (实时联网 · 需填 API Key)</option>
+            <option value="gemini">Google Gemini (实时联网 · 需填 Key)</option>
             <option value="openai_compatible">OpenAI-Compatible / SCNet.AI (BYOK)</option>
           </select>
         </div>
@@ -366,16 +366,16 @@
 
       <div id="byokPanel" class="byok-grid" style="display:none;">
         <div>
-          <label for="apiKey">User API Key (BYOK, stored locally only)</label>
-          <input id="apiKey" type="password" placeholder="Optional: leave blank to use server .env" onchange="saveRouterPrefs()" />
+          <label for="apiKey">API Key (必填实时联网密钥 · 仅存本地浏览器)</label>
+          <input id="apiKey" type="password" placeholder="sk-... (如不填则尝试读取服务端 .env)" onchange="saveRouterPrefs()" />
         </div>
         <div>
-          <label for="baseUrl">Custom Base URL (SCNet.AI / OpenRouter / etc.)</label>
-          <input id="baseUrl" type="text" placeholder="https://api.deepseek.com" onchange="saveRouterPrefs()" />
+          <label for="baseUrl">Custom Base URL (可选 · DeepSeek/SCNet.AI/Otari)</label>
+          <input id="baseUrl" type="text" placeholder="默认: https://api.deepseek.com" onchange="saveRouterPrefs()" />
         </div>
         <div>
-          <label for="modelName">Model Override</label>
-          <input id="modelName" type="text" placeholder="deepseek-chat / gemini-2.5-flash" onchange="saveRouterPrefs()" />
+          <label for="modelName">Model Override (可选模型名)</label>
+          <input id="modelName" type="text" placeholder="默认: deepseek-chat" onchange="saveRouterPrefs()" />
         </div>
       </div>
 
@@ -440,9 +440,38 @@
       document.getElementById("topic").value = text;
     }
 
-    function toggleByok() {
+    function toggleByok(forceToggle = false) {
       const panel = document.getElementById("byokPanel");
-      panel.style.display = panel.style.display === "none" ? "grid" : "none";
+      if (forceToggle) {
+        panel.style.display = panel.style.display === "none" ? "grid" : "none";
+      }
+    }
+
+    function syncByokVisibility() {
+      const provider = document.getElementById("provider").value;
+      const panel = document.getElementById("byokPanel");
+      const baseInput = document.getElementById("baseUrl");
+      const modelInput = document.getElementById("modelName");
+      if (provider === "demo") {
+        panel.style.display = "none";
+      } else {
+        panel.style.display = "grid";
+        if (provider === "deepseek") {
+          baseInput.placeholder = "默认: https://api.deepseek.com";
+          modelInput.placeholder = "默认: deepseek-chat";
+        } else if (provider === "gemini") {
+          baseInput.placeholder = "(Gemini 原生 SDK 无需填 Base URL)";
+          modelInput.placeholder = "默认: gemini-2.5-flash";
+        } else {
+          baseInput.placeholder = "如 https://api.otari.ai/api/v1 或 SCNet.AI";
+          modelInput.placeholder = "如 gpt-4o-mini / qwen";
+        }
+      }
+    }
+
+    function onProviderChange() {
+      saveRouterPrefs();
+      syncByokVisibility();
     }
 
     function saveRouterPrefs() {
@@ -746,6 +775,7 @@
     });
 
     loadRouterPrefs();
+    syncByokVisibility();
     loadPresets();
   </script>
 </body>
