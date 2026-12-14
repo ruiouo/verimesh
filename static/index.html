@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VeriMesh (溯源智核) — Multi-Source Verification Agent</title>
+  <style>
+    :root {
+      --bg: #080d1a;
+      --panel: #11182c;
+      --panel-2: #0b1122;
+      --border: #243154;
+      --text: #e8eeff;
+      --muted: #93a3cc;
+      --accent: #5b8cff;
+      --accent-2: #2dd4bf;
+      --warn: #f59e0b;
+      --danger: #f87171;
+      --success: #34d399;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    .container {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 26px 20px 64px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    h1 {
+      margin: 0 0 4px;
+      font-size: 1.75rem;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .subtitle {
+      color: var(--muted);
+      margin: 0;
+      font-size: 0.9rem;
+    }
+    .header-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .manifest-link {
+      font-size: 0.8rem;
+      color: var(--accent-2);
+      text-decoration: none;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      padding: 6px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .manifest-link:hover { border-color: var(--accent-2); }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin-bottom: 18px;
+    }
+    label {
+      display: block;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    input, textarea, select {
+      width: 100%;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.92rem;
+      margin-bottom: 12px;
+    }
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 250px;
+      gap: 14px;
+    }
+    .byok-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      padding: 12px 14px 2px;
+      background: var(--panel-2);
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+      margin-bottom: 14px;
+    }
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .preset-btn, .secondary-btn {
+      background: #17213e;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+    .preset-btn:hover, .secondary-btn:hover { border-color: var(--accent); }
+    .actions-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .primary-btn {
+      background: linear-gradient(90deg, var(--accent), #4274f6);
+      color: white;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 20px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .primary-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .pipeline {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .node {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.86rem;
+      font-weight: 600;
+    }
+    .node .badge {
+      font-size: 0.72rem;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #1b2542;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+    .node[data-status="running"] {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px rgba(91, 140, 255, 0.35);
+      animation: pulse 1.4s infinite;
+    }
+    .node[data-status="running"] .badge {
+      background: rgba(91, 140, 255, 0.2);
+      color: var(--accent);
+    }
+    .node[data-status="done"] { border-color: var(--success); }
+    .node[data-status="done"] .badge {
+      background: rgba(52, 211, 153, 0.18);
+      color: var(--success);
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.68; }
+    }
+    .trace-log {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      max-height: 160px;
+      overflow-y: auto;
+      font-size: 0.83rem;
+      color: var(--muted);
+    }
+    .trace-log li {
+      padding: 4px 0;
+      border-bottom: 1px dashed rgba(36, 49, 84, 0.6);
+    }
+    .trace-log code {
+      color: var(--accent-2);
+      background: rgba(45, 212, 191, 0.1);
+      padding: 1px 6px;
+      border-radius: 4px;
+      margin-right: 6px;
+    }
+    .metrics-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .metric-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .pill {
+      font-size: 0.78rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .pill strong { color: var(--text); }
+    .pill.warn strong { color: var(--warn); }
+    .pill.ok strong { color: var(--success); }
+    .grid-results {
+      display: grid;
+      grid-template-columns: 1.65fr 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 900px) {
+      .row, .pipeline, .grid-results, .byok-grid { grid-template-columns: 1fr; }
+    }
+    .report-body h2 {
+      margin: 18px 0 8px;
+      font-size: 1.12rem;
+      color: #c7d7ff;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 4px;
+    }
+    .report-body h3 {
+      margin: 14px 0 6px;
+      font-size: 0.98rem;
+      color: var(--accent-2);
+    }
+    .report-body p { margin: 8px 0; font-size: 0.93rem; }
+    .report-body ul { padding-left: 20px; margin: 8px 0; }
+    .report-body li { margin-bottom: 5px; font-size: 0.92rem; }
+    .report-body table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0;
+      font-size: 0.84rem;
+    }
+    .report-body th, .report-body td {
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      text-align: left;
+      vertical-align: top;
+    }
+    .report-body th {
+      background: #17213e;
+      color: #d7e2ff;
+    }
+    .cite-chip {
+      display: inline-block;
+      background: rgba(91, 140, 255, 0.18);
+      color: #93b4ff;
+      border: 1px solid rgba(91, 140, 255, 0.45);
+      border-radius: 4px;
+      padding: 0 5px;
+      margin: 0 2px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .cite-chip:hover {
+      background: var(--accent);
+      color: white;
+    }
+    .source-card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 10px;
+      transition: border-color 0.25s, box-shadow 0.25s, background 0.25s;
+    }
+    .source-card.active {
+      border-color: var(--accent);
+      background: #152142;
+      box-shadow: 0 0 0 2px rgba(91, 140, 255, 0.35);
+    }
+    .source-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+    .tier-badge {
+      font-size: 0.72rem;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(45, 212, 191, 0.14);
+      color: var(--accent-2);
+      white-space: nowrap;
+    }
+    .source-link {
+      color: var(--text);
+      font-weight: 600;
+      font-size: 0.87rem;
+      text-decoration: none;
+      display: block;
+      margin-bottom: 4px;
+      word-break: break-word;
+    }
+    .source-link:hover { color: var(--accent-2); text-decoration: underline; }
+    .source-excerpt {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin: 0;
+    }
+    .error { color: var(--danger); margin-top: 10px; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>VeriMesh (溯源智核)</h1>
+        <p class="subtitle">Open Multi-Source Fact-Verification & Conflict-Auditing Agent (AC-BF-1054 · Planner → MCP Researcher → Verifier)</p>
+      </div>
+      <div class="header-links">
+        <button type="button" class="manifest-link" onclick="toggleByok()">BYOK / LLM Router</button>
+        <a class="manifest-link" href="/agent-manifest.json" target="_blank" rel="noopener">GET /agent-manifest.json ↗</a>
+        <a class="manifest-link" href="/.well-known/agent.json" target="_blank" rel="noopener">/.well-known/agent.json ↗</a>
+      </div>
+    </header>
+
+    <div class="card">
+      <div id="presetsBox" class="presets"></div>
+
+      <div class="row">
+        <div>
+          <label for="topic">Claim / Research Question to Verify</label>
+          <input id="topic" type="text" placeholder="Enter a high-stakes financial, regulatory, or research claim..." />
+        </div>
+        <div>
+          <label for="provider">LLM / Execution Mode</label>
+          <select id="provider" onchange="saveRouterPrefs()">
+            <option value="demo">Demo Sandbox (Zero Quota)</option>
+            <option value="deepseek">DeepSeek (Live)</option>
+            <option value="gemini">Google Gemini (Live)</option>
+            <option value="openai_compatible">OpenAI-Compatible / SCNet.AI (BYOK)</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="byokPanel" class="byok-grid" style="display:none;">
+        <div>
+          <label for="apiKey">User API Key (BYOK, stored locally only)</label>
+          <input id="apiKey" type="password" placeholder="Optional: leave blank to use server .env" onchange="saveRouterPrefs()" />
+        </div>
+        <div>
+          <label for="baseUrl">Custom Base URL (SCNet.AI / OpenRouter / etc.)</label>
+          <input id="baseUrl" type="text" placeholder="https://api.deepseek.com" onchange="saveRouterPrefs()" />
+        </div>
+        <div>
+          <label for="modelName">Model Override</label>
+          <input id="modelName" type="text" placeholder="deepseek-chat / gemini-2.5-flash" onchange="saveRouterPrefs()" />
+        </div>
+      </div>
+
+      <label for="urls">Optional Seed URLs (one per line — leave blank for orthogonal MCP web search)</label>
+      <textarea id="urls" rows="2" placeholder="https://www.hkma.gov.hk/..."></textarea>
+
+      <div class="actions-row">
+        <button id="runBtn" class="primary-btn" onclick="startVerification()">Verify Across Sources</button>
+        <span style="font-size:0.8rem; color:var(--muted);">Open Agentic Web (Profile 0.3) · BYOK credentials stay in your browser and POST body only</span>
+      </div>
+      <div id="errorBox" class="error"></div>
+    </div>
+
+    <div class="card" id="pipelineCard" style="display:none;">
+      <div id="agent-pipeline" class="pipeline">
+        <div class="node" data-stage="planner" data-status="idle">1. Planner <span class="badge">Idle</span></div>
+        <div class="node" data-stage="researcher" data-status="idle">2. Web Researcher (MCP) <span class="badge">Idle</span></div>
+        <div class="node" data-stage="verifier" data-status="idle">3. Verifier & Synthesizer <span class="badge">Idle</span></div>
+      </div>
+      <ul id="mcp-trace-log" class="trace-log"></ul>
+    </div>
+
+    <div id="results" class="grid-results" style="display:none;">
+      <div class="card">
+        <div class="metrics-bar">
+          <div id="metricPills" class="metric-pills"></div>
+          <div style="display:flex; gap:8px;">
+            <button type="button" class="secondary-btn" onclick="exportReport('md')">Export .md</button>
+            <button type="button" class="secondary-btn" onclick="exportReport('json')">Export .json</button>
+          </div>
+        </div>
+        <div id="report-container" class="report-body"></div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top:0;">Source Provenance Cards</h3>
+        <div id="sourcesBox"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let activeAbort = null;
+    let lastReport = null;
+
+    const DEFAULT_PRESETS = [
+      {
+        label: "HKMA Stablecoin (EN)",
+        topic: "Verify Hong Kong's stablecoin issuer licensing minimum capital requirements and reserve rules under HKMA's framework, and flag any discrepancies between official guidelines and media summaries."
+      },
+      {
+        label: "香港金管局稳定币 (中文)",
+        topic: "核验香港金管局（HKMA）稳定币发行人牌照的最低资本要求与储备资产规定，并对比官方指引与第三方媒体报道中是否存在口径差异。"
+      },
+      {
+        label: "SFC VATP Custody (EN)",
+        topic: "Cross-check Hong Kong SFC Virtual Asset Trading Platform (VATP) cold storage ratios and client asset insurance/compensation requirements across primary rules and commentary."
+      }
+    ];
+
+    function setPreset(text) {
+      document.getElementById("topic").value = text;
+    }
+
+    function toggleByok() {
+      const panel = document.getElementById("byokPanel");
+      panel.style.display = panel.style.display === "none" ? "grid" : "none";
+    }
+
+    function saveRouterPrefs() {
+      const prefs = {
+        provider: document.getElementById("provider").value,
+        apiKey: document.getElementById("apiKey").value,
+        baseUrl: document.getElementById("baseUrl").value,
+        modelName: document.getElementById("modelName").value,
+      };
+      try { localStorage.setItem("verimesh_router_prefs", JSON.stringify(prefs)); } catch (_) {}
+    }
+
+    function loadRouterPrefs() {
+      try {
+        const raw = localStorage.getItem("verimesh_router_prefs");
+        if (!raw) return;
+        const prefs = JSON.parse(raw);
+        if (prefs.provider) document.getElementById("provider").value = prefs.provider;
+        if (prefs.apiKey) document.getElementById("apiKey").value = prefs.apiKey;
+        if (prefs.baseUrl) document.getElementById("baseUrl").value = prefs.baseUrl;
+        if (prefs.modelName) document.getElementById("modelName").value = prefs.modelName;
+      } catch (_) {}
+    }
+
+    async function loadPresets() {
+      let cases = DEFAULT_PRESETS;
+      try {
+        const resp = await fetch("/api/demo-cases");
+        if (resp.ok) {
+          const data = await resp.json();
+          if (Array.isArray(data.cases) && data.cases.length) {
+            cases = data.cases;
+          }
+        }
+      } catch (_) {}
+
+      const box = document.getElementById("presetsBox");
+      box.innerHTML = "";
+      cases.forEach((c) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "preset-btn";
+        btn.textContent = c.label;
+        btn.addEventListener("click", () => setPreset(c.topic));
+        box.appendChild(btn);
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function formatInline(text) {
+      let out = escapeHtml(text);
+      out = out.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+      out = out.replace(/\*(.+?)\*/g, "<em>$1</em>");
+      out = out.replace(/`([^`]+)`/g, "<code>$1</code>");
+      out = out.replace(/\[(\d+)\]/g, '<button class="cite-chip" data-src="$1">[$1]</button>');
+      return out;
+    }
+
+    function renderMarkdown(md) {
+      const lines = (md || "").split(/\r?\n/);
+      let html = "";
+      let inList = false;
+      let inTable = false;
+      let tableHeaderDone = false;
+
+      const closeBlocks = () => {
+        if (inList) { html += "</ul>"; inList = false; }
+        if (inTable) { html += "</tbody></table>"; inTable = false; tableHeaderDone = false; }
+      };
+
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line) {
+          closeBlocks();
+          continue;
+        }
+
+        if (line.startsWith("|") && line.endsWith("|")) {
+          if (inList) { html += "</ul>"; inList = false; }
+          const cells = line.slice(1, -1).split("|").map(c => c.trim());
+          if (cells.every(c => /^:?-{2,}:?$/.test(c))) continue;
+          if (!inTable) {
+            html += "<table><thead><tr>" + cells.map(c => `<th>${formatInline(c)}</th>`).join("") + "</tr></thead><tbody>";
+            inTable = true;
+            tableHeaderDone = true;
+            continue;
+          }
+          if (tableHeaderDone) {
+            html += "<tr>" + cells.map(c => `<td>${formatInline(c)}</td>`).join("") + "</tr>";
+            continue;
+          }
+        } else if (inTable) {
+          html += "</tbody></table>";
+          inTable = false;
+          tableHeaderDone = false;
+        }
+
+        if (line.startsWith("### ")) {
+          closeBlocks();
+          html += `<h3>${formatInline(line.slice(4))}</h3>`;
+        } else if (line.startsWith("## ")) {
+          closeBlocks();
+          html += `<h2>${formatInline(line.slice(3))}</h2>`;
+        } else if (line.startsWith("# ")) {
+          closeBlocks();
+          html += `<h2>${formatInline(line.slice(2))}</h2>`;
+        } else if (line.startsWith("- ") || line.startsWith("* ")) {
+          if (!inList) { html += "<ul>"; inList = true; }
+          html += `<li>${formatInline(line.slice(2))}</li>`;
+        } else {
+          closeBlocks();
+          html += `<p>${formatInline(line)}</p>`;
+        }
+      }
+      closeBlocks();
+      return html;
+    }
+
+    function resetPipelineUI() {
+      document.getElementById("pipelineCard").style.display = "block";
+      document.getElementById("results").style.display = "none";
+      document.getElementById("mcp-trace-log").innerHTML = "";
+      document.querySelectorAll("#agent-pipeline .node").forEach(node => {
+        node.dataset.status = "idle";
+        node.querySelector(".badge").textContent = "Idle";
+      });
+    }
+
+    function handleStageEvent(data) {
+      const { stage, status, detail, mcp_tool } = data;
+      const node = document.querySelector(`[data-stage="${stage}"]`);
+      if (node) {
+        node.dataset.status = status;
+        node.querySelector(".badge").textContent = status;
+      }
+      if (detail) {
+        const li = document.createElement("li");
+        li.innerHTML = mcp_tool
+          ? `<code>[MCP:${escapeHtml(mcp_tool)}]</code> ${escapeHtml(detail)}`
+          : escapeHtml(detail);
+        const logEl = document.getElementById("mcp-trace-log");
+        logEl.appendChild(li);
+        logEl.scrollTop = logEl.scrollHeight;
+      }
+    }
+
+    function renderFinalReport(data) {
+      lastReport = data;
+      document.getElementById("results").style.display = "grid";
+
+      const sources = data.sources || [];
+      const conflicts = Number(data.conflict_count || 0);
+      const mcpCalls = Number(data.mcp_calls || 0);
+      const modeLabel = data.mode === "demo_replay" ? "Demo Replay" : "Live Search";
+
+      document.getElementById("metricPills").innerHTML = `
+        <span class="pill ${conflicts > 0 ? "warn" : "ok"}">Conflicts Flagged: <strong>${conflicts}</strong></span>
+        <span class="pill">Sources Graded: <strong>${sources.length}</strong></span>
+        <span class="pill">MCP Calls: <strong>${mcpCalls}</strong></span>
+        <span class="pill">Mode: <strong>${escapeHtml(modeLabel)}</strong></span>
+      `;
+
+      document.getElementById("report-container").innerHTML = renderMarkdown(data.report_markdown || "");
+
+      document.getElementById("sourcesBox").innerHTML = sources.length
+        ? sources.map(s => `
+            <div class="source-card" id="source-card-${s.id}">
+              <div class="source-head">
+                <strong>[${s.id}]</strong>
+                <span class="tier-badge">${escapeHtml(s.tier || "Web Source")}</span>
+              </div>
+              <a class="source-link" href="${escapeHtml(s.url)}" target="_blank" rel="noopener">${escapeHtml(s.title || s.url)}</a>
+              <p class="source-excerpt">${escapeHtml(s.excerpt || "")}...</p>
+            </div>
+          `).join("")
+        : "<span style='color:#93a1c6'>No external sources retrieved.</span>";
+    }
+
+    function exportReport(fmt) {
+      if (!lastReport) return;
+      const isJson = fmt === "json";
+      const content = isJson
+        ? JSON.stringify(lastReport, null, 2)
+        : (lastReport.report_markdown || "");
+      const blob = new Blob([content], { type: isJson ? "application/json" : "text/markdown" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = isJson ? "verimesh_report.json" : "verimesh_report.md";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    async function startVerification() {
+      const topic = document.getElementById("topic").value.trim();
+      const provider = document.getElementById("provider").value;
+      const rawUrls = document.getElementById("urls").value.trim();
+      const apiKey = document.getElementById("apiKey").value.trim();
+      const baseUrl = document.getElementById("baseUrl").value.trim();
+      const modelName = document.getElementById("modelName").value.trim();
+      const errorBox = document.getElementById("errorBox");
+      const btn = document.getElementById("runBtn");
+
+      errorBox.textContent = "";
+      if (!topic) {
+        errorBox.textContent = "Please enter a claim or research topic.";
+        return;
+      }
+
+      if (activeAbort) activeAbort.abort();
+      activeAbort = new AbortController();
+
+      resetPipelineUI();
+      btn.disabled = true;
+      btn.textContent = "Verifying across sources...";
+
+      const seedUrls = rawUrls
+        ? rawUrls.split(/[\n,]+/).map(u => u.trim()).filter(Boolean)
+        : [];
+
+      try {
+        const resp = await fetch("/api/verify/stream", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: activeAbort.signal,
+          body: JSON.stringify({
+            topic,
+            urls: seedUrls,
+            provider,
+            api_key: apiKey || null,
+            base_url: baseUrl || null,
+            model: modelName || null,
+          }),
+        });
+
+        if (!resp.ok || !resp.body) {
+          throw new Error(`HTTP ${resp.status}`);
+        }
+
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder("utf-8");
+        let buffer = "";
+
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+
+          const blocks = buffer.split("\n\n");
+          buffer = blocks.pop() || "";
+
+          for (const block of blocks) {
+            let eventName = "message";
+            const dataLines = [];
+            for (const line of block.split(/\r?\n/)) {
+              if (line.startsWith("event:")) {
+                eventName = line.slice(6).trim();
+              } else if (line.startsWith("data:")) {
+                dataLines.push(line.slice(5).trim());
+              }
+            }
+            if (!dataLines.length) continue;
+            const payload = JSON.parse(dataLines.join("\n"));
+
+            if (eventName === "stage") {
+              handleStageEvent(payload);
+            } else if (eventName === "final_report") {
+              renderFinalReport(payload);
+            } else if (eventName === "error_event") {
+              errorBox.textContent = payload.detail || "Verification failed.";
+            }
+          }
+        }
+      } catch (err) {
+        if (err.name !== "AbortError") {
+          errorBox.textContent = `Verification stream error: ${err.message}`;
+        }
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Verify Across Sources";
+        activeAbort = null;
+      }
+    }
+
+    document.getElementById("report-container").addEventListener("click", (e) => {
+      const btn = e.target.closest(".cite-chip");
+      if (!btn) return;
+      const srcId = btn.dataset.src;
+      document.querySelectorAll(".source-card.active").forEach(el => el.classList.remove("active"));
+      const targetCard = document.getElementById(`source-card-${srcId}`);
+      if (targetCard) {
+        targetCard.classList.add("active");
+        targetCard.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    });
+
+    loadRouterPrefs();
+    loadPresets();
+  </script>
+</body>
+</html>

@@ -1,0 +1,291 @@
+"""FastAPI server for VeriMesh (溯源智核) — Open Agentic Web & Cyberport AI Agent Challenge."""
+
+from __future__ import annotations
+
+import json
+from dataclasses import asdict
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from src.agent.orchestrator import MultiAgentResearcher
+from src.demo_cases import DEMO_SCENARIOS
+from src.llm_client import LLMConfigError, Provider
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+STATIC_DIR = BASE_DIR / "static"
+
+app = FastAPI(title="VeriMesh (溯源智核) — Multi-Source Verification Agent", version="0.3.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+class ResearchRequest(BaseModel):
+    topic: str = Field(..., min_length=2, description="Claim or topic to verify")
+    urls: list[str] = Field(default_factory=list, description="Optional seed URLs")
+    provider: Provider = Field(default="deepseek", description="deepseek | gemini | openai_compatible | demo")
+    model: str | None = Field(default=None, description="Optional model override")
+    api_key: str | None = Field(default=None, description="Optional BYOK API key (never logged)")
+    base_url: str | None = Field(default=None, description="Optional OpenAI-compatible base URL (e.g. SCNet.AI)")
+
+
+def _build_manifest() -> dict:
+    """Open Agentic Web (MVP Profile 0.3) discovery manifest for VeriMesh."""
+    return {
+        "spec_version": "0.3",
+        "profile": "worldwide-agentic-web-mvp-0.3",
+        "schema_version": "0.3.0",
+        "wwaw_profile": "worldwide-agentic-web-mvp-0.3",
+        "name": "VeriMesh (溯源智核)",
+        "competition_reference": "AC-BF-1054",
+        "track": "Assigned Challenge - Business & Finance",
+        "site": {
+            "name": "VeriMesh",
+            "display_name": "VeriMesh (溯源智核) — Cross-Border Financial Fact-Verification Agent",
+            "description": (
+                "Conflict-auditing and provenance-first multi-agent system for Hong Kong & "
+                "cross-border financial regulatory intelligence."
+            ),
+            "homepage": "/",
+            "license": "MIT",
+        },
+        "networks": [
+            {
+                "name": "verimesh_auditor",
+                "display_name": "VeriMesh 3-Stage Verification Pipeline",
+                "front_man": "verimesh_planner",
+                "hocon": "./verimesh.network.json",
+                "description": (
+                    "Decomposes financial compliance queries into verifiable sub-claims, retrieves "
+                    "multi-tier web evidence via MCP, and flags cross-source conflicts with Tier 1-3 citations."
+                ),
+                "capabilities": [
+                    "regulatory_conflict_audit",
+                    "multi_source_provenance_verification",
+                    "hk_cross_border_finance_dd",
+                ],
+                "input_modes": ["text/plain", "application/json"],
+                "output_modes": ["text/markdown", "application/json"],
+            }
+        ],
+        "description": (
+            "Open, inspectable multi-agent fact-verification and conflict-auditing engine "
+            "built on FastAPI and the Model Context Protocol (MCP)."
+        ),
+        "homepage": "/",
+        "front_agent": "planner",
+        "capabilities": {
+            "streaming_sse": True,
+            "provenance_citations": True,
+            "conflict_auditing": True,
+            "source_tier_grading": True,
+            "cors_enabled": True,
+            "byok_user_llm_routing": True,
+            "mcp_server": "python -m src.mcp_server",
+        },
+        "llm_routing": {
+            "user_supplied_keys_supported": True,
+            "publisher_funded": False,
+            "offline_sandbox_available": True,
+            "supported_providers": ["demo", "deepseek", "gemini", "openai_compatible"],
+            "openai_compatible_examples": [
+                "https://api.deepseek.com",
+                "https://api.otari.ai/api/v1",
+                "SCNet.AI MaaS",
+                "OpenRouter",
+            ],
+        },
+        "peer_policy": {
+            "mode": "closed",
+            "allowed_peers": [],
+            "consent_required": True,
+            "forward_private_context": False,
+        },
+        "links": "./links.json",
+        "endpoints": {
+            "manifest": {"method": "GET", "path": "/agent-manifest.json"},
+            "well_known_agent": {"method": "GET", "path": "/.well-known/agent.json"},
+            "network_graph": {"method": "GET", "path": "/verimesh.network.json"},
+            "links": {"method": "GET", "path": "/links.json"},
+            "skill_doc": {"method": "GET", "path": "/SKILL.md"},
+            "verify_sync": {"method": "POST", "path": "/api/research"},
+            "verify_stream_post": {"method": "POST", "path": "/api/verify/stream"},
+            "verify_stream_get": {"method": "GET", "path": "/api/verify/stream"},
+            "demo_cases": {"method": "GET", "path": "/api/demo-cases"},
+            "health": {"method": "GET", "path": "/api/health"},
+        },
+        "agent_network": {
+            "format": "data-only-graph",
+            "entry": "planner",
+            "nodes": [
+                {
+                    "id": "planner",
+                    "name": "Planner Agent",
+                    "role": "Decomposes claims into orthogonal Primary, Quantitative, and Counter-Evidence queries.",
+                    "next": ["researcher"],
+                },
+                {
+                    "id": "researcher",
+                    "name": "Web Researcher Agent (MCP)",
+                    "role": "Executes concurrent web_search, fetch_webpage, and grade_source_authority MCP tools.",
+                    "mcp_tools": [
+                        "web_search",
+                        "fetch_webpage",
+                        "grade_source_authority",
+                        "research_and_brief",
+                    ],
+                    "next": ["verifier"],
+                },
+                {
+                    "id": "verifier",
+                    "name": "Verifier & Synthesizer Agent",
+                    "role": "Audits cross-source conflicts, enforces closed-world citations, and emits follow-up actions.",
+                    "next": [],
+                },
+            ],
+        },
+    }
+
+
+@app.get("/")
+async def index() -> FileResponse:
+    return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/api/health")
+async def health() -> dict[str, str]:
+    return {"status": "ok", "service": "VeriMesh", "reference": "AC-BF-1054"}
+
+
+@app.get("/agent-manifest.json")
+@app.get("/.well-known/agent.json")
+async def agent_manifest() -> JSONResponse:
+    """Open Agentic Web discovery manifest describing VeriMesh agents, BYOK routing, and MCP tools."""
+    return JSONResponse(content=_build_manifest())
+
+
+@app.get("/verimesh.network.json")
+async def network_definition() -> JSONResponse:
+    """Data-only network representation for Open Agentic Web Profile 0.3 discovery."""
+    manifest = _build_manifest()
+    return JSONResponse(
+        content={
+            "name": "verimesh_auditor",
+            "front_man": "verimesh_planner",
+            "instructions": (
+                "VeriMesh verifies Hong Kong & cross-border financial regulatory claims using "
+                "multi-tier MCP retrieval and adversarial conflict detection. {peer_rules}"
+            ),
+            "network": manifest["agent_network"],
+            "mcp_tools": manifest["agent_network"]["nodes"][1]["mcp_tools"],
+        }
+    )
+
+
+@app.get("/links.json")
+async def links_manifest() -> JSONResponse:
+    """Peer discovery links file required by Open Agentic Web Profile 0.3."""
+    return JSONResponse(content={"peers": {}})
+
+
+@app.get("/SKILL.md")
+async def skill_doc() -> FileResponse:
+    """Expose reusable MCP Skill documentation over HTTP."""
+    return FileResponse(BASE_DIR / "SKILL.md", media_type="text/markdown")
+
+
+@app.get("/api/demo-cases")
+async def list_demo_cases() -> dict:
+    """Return built-in Hong Kong financial & regulatory verification presets."""
+    return {
+        "cases": [
+            {"id": c.id, "label": c.label, "topic": c.topic}
+            for c in DEMO_SCENARIOS
+        ]
+    }
+
+
+@app.post("/api/research")
+async def run_research(payload: ResearchRequest) -> dict:
+    try:
+        agent = MultiAgentResearcher(
+            provider=payload.provider,
+            model=payload.model,
+            api_key=payload.api_key,
+            base_url=payload.base_url,
+        )
+        report = await agent.run(topic=payload.topic, urls=payload.urls)
+        return asdict(report)
+    except LLMConfigError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Research failed: {exc}") from exc
+
+
+def _stream_verification_response(
+    topic: str,
+    urls: list[str],
+    provider: Provider,
+    model: str | None = None,
+    api_key: str | None = None,
+    base_url: str | None = None,
+) -> StreamingResponse:
+    async def event_generator():
+        try:
+            agent = MultiAgentResearcher(
+                provider=provider,
+                model=model,
+                api_key=api_key,
+                base_url=base_url,
+            )
+            async for event_type, payload in agent.run_stream(topic=topic, urls=urls):
+                yield f"event: {event_type}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n"
+        except LLMConfigError as exc:
+            err = {"detail": str(exc)}
+            yield f"event: error_event\ndata: {json.dumps(err, ensure_ascii=False)}\n\n"
+        except Exception as exc:
+            err = {"detail": f"Verification failed: {exc}"}
+            yield f"event: error_event\ndata: {json.dumps(err, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+        },
+    )
+
+
+@app.post("/api/verify/stream")
+async def stream_verification_post(payload: ResearchRequest) -> StreamingResponse:
+    """SSE stream endpoint accepting BYOK credentials safely in POST JSON body."""
+    return _stream_verification_response(
+        topic=payload.topic,
+        urls=payload.urls,
+        provider=payload.provider,
+        model=payload.model,
+        api_key=payload.api_key,
+        base_url=payload.base_url,
+    )
+
+
+@app.get("/api/verify/stream")
+async def stream_verification_get(
+    q: str = Query(..., min_length=2, description="Claim or topic to verify"),
+    provider: Provider = Query(default="deepseek"),
+    urls: str = Query(default="", description="Optional newline or comma-separated seed URLs"),
+) -> StreamingResponse:
+    """GET SSE stream endpoint for server-configured or demo runs without user secrets."""
+    seed_urls = [u.strip() for u in urls.replace(",", "\n").splitlines() if u.strip()]
+    return _stream_verification_response(topic=q, urls=seed_urls, provider=provider)
