@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -314,9 +315,9 @@ DEMO_SCENARIOS: list[DemoScenario] = [
 def match_demo_scenario(topic: str) -> DemoScenario:
     """Select the closest built-in demo scenario for a topic."""
     lower = topic.lower()
-    if "cies" in lower or "新资本" in topic or "住宅" in topic or "3,000 万" in topic:
+    if re.search(r"\bcies\b", lower) or "新资本" in topic or "住宅" in topic or "3,000 万" in topic:
         return DEMO_SCENARIOS[2]
-    if "wmc" in lower or "wealth management connect" in lower or "理财通" in topic or "150 万" in topic:
+    if re.search(r"\bwmc\b", lower) or "wealth management connect" in lower or "理财通" in topic or "150 万" in topic:
         return DEMO_SCENARIOS[3]
     if any("\u4e00" <= ch <= "\u9fff" for ch in topic):
         return DEMO_SCENARIOS[1]

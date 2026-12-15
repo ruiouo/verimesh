@@ -343,6 +343,22 @@
       word-break: break-word;
     }
     .error { color: var(--danger); margin-top: 10px; font-size: 0.9rem; }
+    .languages { display:flex; padding:3px; background:var(--panel-2); border-radius:20px; }
+    .languages button { border:0; background:transparent; color:var(--muted); padding:8px 12px; border-radius:18px; cursor:pointer; }
+    .languages [aria-pressed=true] { background:#20385a; color:var(--accent-2); }
+    .node { gap:8px; }
+    .node small { display:block; color:var(--muted); font-weight:400; }
+    .badge { white-space:nowrap; }
+    .row > div, .byok-grid > div { min-width:0; }
+    .tier-badge { white-space:normal; overflow-wrap:anywhere; }
+    details.card { padding:12px 18px; font-size:.85rem; }
+    summary { cursor:pointer; color:var(--accent-2); }
+    pre { background:var(--panel-2); padding:12px; border-radius:8px; white-space:pre-wrap; overflow-wrap:anywhere; }
+    @media(max-width:480px) {
+      .container { padding:16px 10px; }
+      .card { padding:14px; }
+      h1 { font-size:1.45rem; }
+    }
   </style>
 </head>
 <body>
@@ -350,10 +366,15 @@
     <header>
       <div>
         <h1>VeriMesh (溯源智核)</h1>
-        <p class="subtitle">Open Multi-Source Fact-Verification & Conflict-Auditing Agent (AC-BF-1054 · Planner → MCP Researcher → Verifier)</p>
+        <p class="subtitle" data-i18n="subtitle">Open Multi-Source Fact-Verification & Conflict-Auditing Agent (AC-BF-1054 · Planner → MCP Researcher → Verifier)</p>
+      </div>
+      <div class="languages" role="group" aria-label="Language / 语言 / 語言">
+        <button lang="en">EN</button>
+        <button lang="zh-CN">简中</button>
+        <button lang="zh-HK">繁中(HK)</button>
       </div>
       <div class="header-links">
-        <button type="button" class="manifest-link" onclick="toggleByok(true)">🔑 API Key 设置 (BYOK)</button>
+        <button type="button" class="manifest-link" onclick="toggleByok(true)" data-i18n="key">🔑 API Key 设置 (BYOK)</button>
         <a class="manifest-link" href="/agent-manifest.json" target="_blank" rel="noopener">GET /agent-manifest.json ↗</a>
         <a class="manifest-link" href="/.well-known/agent.json" target="_blank" rel="noopener">/.well-known/agent.json ↗</a>
       </div>
@@ -364,13 +385,13 @@
 
       <div class="row">
         <div>
-          <label for="topic">Claim / Research Question to Verify (核验问题)</label>
+          <label for="topic" data-i18n="topic">Claim / Research Question to Verify (核验问题)</label>
           <input id="topic" type="text" placeholder="Enter a high-stakes financial, regulatory, or research claim..." />
         </div>
         <div>
-          <label for="provider">LLM / Execution Mode (推理模式)</label>
+          <label for="provider" data-i18n="provider">LLM / Execution Mode (推理模式)</label>
           <select id="provider" onchange="onProviderChange()">
-            <option value="demo">Demo Sandbox (零额度内置演示)</option>
+            <option value="demo" data-i18n="demo">Demo Sandbox (零额度内置演示)</option>
             <option value="deepseek">DeepSeek (实时联网 · 需填 API Key)</option>
             <option value="gemini">Google Gemini (实时联网 · 需填 Key)</option>
             <option value="openai_compatible">OpenAI-Compatible / SCNet.AI (BYOK)</option>
@@ -380,34 +401,49 @@
 
       <div id="byokPanel" class="byok-grid" style="display:none;">
         <div>
-          <label for="apiKey">API Key (必填实时联网密钥 · 仅存本地浏览器)</label>
+          <label for="apiKey" data-i18n="apiKey">API Key (必填实时联网密钥 · 仅存本地浏览器)</label>
           <input id="apiKey" type="password" placeholder="sk-... (如不填则尝试读取服务端 .env)" onchange="saveRouterPrefs()" />
         </div>
         <div>
-          <label for="baseUrl">Custom Base URL (可选 · DeepSeek/SCNet.AI/Otari)</label>
+          <label for="baseUrl" data-i18n="baseUrl">Custom Base URL (可选 · DeepSeek/SCNet.AI/Otari)</label>
           <input id="baseUrl" type="text" placeholder="默认: https://api.deepseek.com" onchange="saveRouterPrefs()" />
         </div>
         <div>
-          <label for="modelName">Model Override (可选模型名)</label>
+          <label for="modelName" data-i18n="modelName">Model Override (可选模型名)</label>
           <input id="modelName" type="text" placeholder="默认: deepseek-chat" onchange="saveRouterPrefs()" />
         </div>
       </div>
 
-      <label for="urls">Optional Seed URLs (one per line — leave blank for orthogonal MCP web search)</label>
+      <label for="urls" data-i18n="urls">Optional Seed URLs (one per line — leave blank for orthogonal MCP web search)</label>
       <textarea id="urls" rows="2" placeholder="https://www.hkma.gov.hk/..."></textarea>
 
       <div class="actions-row">
-        <button id="runBtn" class="primary-btn" onclick="startVerification()">Verify Across Sources</button>
-        <span style="font-size:0.8rem; color:var(--muted);">Open Agentic Web (Profile 0.3) · BYOK credentials stay in your browser and POST body only</span>
+        <button id="runBtn" class="primary-btn" onclick="startVerification()" data-i18n="run">Verify Across Sources</button>
+        <span style="font-size:0.8rem; color:var(--muted);">Open Agentic Web (Profile 0.3) · <span data-i18n="privacy"></span></span>
       </div>
-      <div id="errorBox" class="error"></div>
+      <div role="alert" id="errorBox" class="error"></div>
     </div>
+
+    <details class="card">
+      <summary>Open Agentic Web / A2A <span data-i18n="connect"></span></summary>
+      <pre id="curlExample"></pre>
+      <div class="actions-row">
+        <button class="secondary-btn" id="copyCurl" data-i18n="copy" aria-live="polite"></button>
+        <a class="manifest-link" href="/.well-known/agent.json" target="_blank" rel="noopener">/.well-known/agent.json ↗</a>
+      </div>
+    </details>
 
     <div class="card" id="pipelineCard" style="display:none;">
       <div id="agent-pipeline" class="pipeline">
-        <div class="node" data-stage="planner" data-status="idle">1. Planner <span class="badge">Idle</span></div>
-        <div class="node" data-stage="researcher" data-status="idle">2. Web Researcher (MCP) <span class="badge">Idle</span></div>
-        <div class="node" data-stage="verifier" data-status="idle">3. Verifier & Synthesizer <span class="badge">Idle</span></div>
+        <div class="node" data-stage="planner" data-status="idle">
+          <div>1. <span data-i18n="planner"></span><small data-i18n="plannerDesc"></small></div>
+          <span class="badge">Idle</span></div>
+        <div class="node" data-stage="researcher" data-status="idle">
+          <div>2. <span data-i18n="researcher"></span><small data-i18n="researcherDesc"></small></div>
+          <span class="badge">Idle</span></div>
+        <div class="node" data-stage="verifier" data-status="idle">
+          <div>3. <span data-i18n="verifier"></span><small data-i18n="verifierDesc"></small></div>
+          <span class="badge">Idle</span></div>
       </div>
       <ul id="mcp-trace-log" class="trace-log"></ul>
     </div>
@@ -417,15 +453,15 @@
         <div class="metrics-bar">
           <div id="metricPills" class="metric-pills"></div>
           <div style="display:flex; gap:8px;">
-            <button type="button" class="secondary-btn" onclick="exportReport('md')">Export .md</button>
-            <button type="button" class="secondary-btn" onclick="exportReport('json')">Export .json</button>
+            <button type="button" class="secondary-btn" onclick="exportReport('md')"><span data-i18n="export">Export</span> .md</button>
+            <button type="button" class="secondary-btn" onclick="exportReport('json')"><span data-i18n="export">Export</span> .json</button>
           </div>
         </div>
         <div id="report-container" class="report-body"></div>
       </div>
 
       <div class="card">
-        <h3 style="margin-top:0;">Source Provenance Cards</h3>
+        <h3 style="margin-top:0;" data-i18n="cards">Source Provenance Cards</h3>
         <div id="sourcesBox"></div>
       </div>
     </div>
@@ -435,17 +471,129 @@
     let activeAbort = null;
     let lastReport = null;
 
+    const messages = {
+      subtitle: ["Multi-source verification and conflict auditing · AC-BF-1054","多源事实核验与冲突审查 · AC-BF-1054","多來源事實核查與矛盾分析 · AC-BF-1054"],
+      key: ["🔑 API key settings (BYOK)","🔑 API 密钥设置 (BYOK)","🔑 API 金鑰設定 (BYOK)"],
+      topic: ["Claim or research question","待核验的说法或研究问题","待核查的說法或研究問題"],
+      hint: ["Enter a financial or regulatory claim…","输入金融或监管相关说法…","輸入金融或監管相關說法…"],
+      provider: ["Model / execution mode","模型与运行模式","模型及執行模式"],
+      demo: ["Demo sandbox · no quota used","演示沙盒 · 不消耗额度","示範沙盒 · 不扣減配額"],
+      live: ["Live · key required","联网 · 需密钥","即時搜尋 · 需金鑰"],
+      apiKey: ["API key · saved in this browser","API 密钥 · 保存在本地浏览器","API 金鑰 · 儲存於此瀏覽器"],
+      keyHint: ["Blank uses server default","留空使用服务器默认值","留空使用伺服器預設值"],
+      baseUrl: ["Custom base URL (optional)","自定义基础网址（可选）","自訂基礎網址（選填）"],
+      modelName: ["Model override (optional)","指定模型（可选）","指定模型（選填）"],
+      native: ["Gemini SDK needs no URL","Gemini SDK 无需网址","Gemini SDK 毋須網址"],
+      urls: ["Seed URLs · one per line, or leave blank for MCP web search","参考网址 · 每行一个，留空则使用 MCP 网络搜索","參考網址 · 每行一個，留空即使用 MCP 網絡搜尋"],
+      run: ["Verify Across Sources","多源核验","多來源核查"],
+      busy: ["Verifying across sources…","正在多源核验…","正在核查各來源…"],
+      privacy: ["BYOK credentials are stored in this browser and sent in the POST body.","密钥保存在此浏览器，仅通过 POST 请求体发送。","金鑰儲存於此瀏覽器，只透過 POST 請求本文傳送。"],
+      planner: ["Planner","规划器","規劃器"],
+      researcher: ["Web Researcher (MCP)","网络研究员 (MCP)","網絡研究員 (MCP)"],
+      verifier: ["Verifier & Synthesizer","核验与综合","核查與綜合"],
+      plannerDesc: ["Break the claim into independent questions.","将说法拆解为独立问题。","將說法拆分為獨立問題。"],
+      researcherDesc: ["Collect evidence and grade sources.","收集证据并评定来源等级。","蒐集證據並評定來源級別。"],
+      verifierDesc: ["Compare claims and cite conflicting evidence.","对比说法并标注冲突证据。","比對說法並標示矛盾證據。"],
+      idle: ["Idle","待命","待命"],
+      running: ["Running","运行中","執行中"],
+      done: ["Done","已完成","已完成"],
+      export: ["Export","导出","匯出"],
+      cards: ["Source Provenance Cards","来源追溯","來源追溯"],
+      empty: ["No external sources retrieved.","未检索到外部来源。","未找到外部來源。"],
+      required: ["Enter a claim or research question.","请输入待核验的说法或问题。","請輸入待核查的說法或問題。"],
+      failed: ["Verification failed","核验失败","核查失敗"],
+      stream: ["Verification stream error","核验数据流出错","核查資料流出錯"],
+      conflicts: ["Conflicts flagged","发现冲突","發現矛盾"],
+      sources: ["Sources graded","已评级来源","已評級來源"],
+      calls: ["MCP calls","MCP 调用","MCP 呼叫"],
+      replay: ["Demo replay","演示回放","示範重播"],
+      search: ["Live search","实时搜索","即時搜尋"],
+      tier1: ["Tier 1 Official","一级 官方","第一級 官方"],
+      tier2: ["Tier 2 Financial/Institutional","二级 财经／机构","第二級 財經／機構"],
+      tier3: ["Tier 3 Web","三级 网络","第三級 網絡"],
+      connect: ["Quick-Connect","快速连接","快速連接"],
+      copy: ["Copy curl","复制 curl","複製 curl"],
+      copied: ["Copied","已复制","已複製"],
+      manual: ["Selected · copy manually","已选中，请手动复制","已選取，請手動複製"],
+      hkma_stablecoin_en: ["HKMA Stablecoin Cap. 656 (EN)","香港稳定币条例第 656 章（英文）","香港穩定幣條例第 656 章（英文）"],
+      hkma_stablecoin_zh: ["Stablecoin compliance (ZH)","香港稳定币合规（中文）","香港穩定幣合規（中文）"],
+      new_cies_rules: ["New CIES property cap (ZH)","新资本投资者入境计划房产上限（中文）","新資本投資者入境計劃物業上限（中文）"],
+      wmc_2_quota: ["Wealth Management Connect 2.0 quota (ZH)","跨境理财通 2.0 额度（中文）","跨境理財通 2.0 額度（中文）"],
+      vatp: ["SFC VATP custody (EN)","证监会 VATP 托管（英文）","證監會 VATP 託管（英文）"],
+    };
+    const languages = ["en", "zh-CN", "zh-HK"];
+    let locale = 0;
+    const t = key => messages[key]?.[locale] ?? key;
+    const byId = id => document.getElementById(id);
+
+    function label(el, key) {
+      el.dataset.i18n = key;
+      el.textContent = t(key);
+    }
+
+    function updateHints() {
+      const provider = byId("provider").value;
+      const custom = provider === "openai_compatible";
+      byId("baseUrl").placeholder = provider === "gemini" ? t("native")
+        : custom ? "https://api.otari.ai/api/v1" : "https://api.deepseek.com";
+      byId("modelName").placeholder = provider === "gemini" ? "gemini-2.5-flash"
+        : custom ? "gpt-4o-mini / qwen" : "deepseek-chat";
+    }
+
+    function setLanguage(lang) {
+      locale = Math.max(0, languages.indexOf(lang));
+      document.documentElement.lang = languages[locale];
+      document.querySelectorAll(".languages button").forEach(button => {
+        button.setAttribute("aria-pressed", button.lang === languages[locale]);
+      });
+      document.querySelectorAll("[data-i18n]").forEach(el => label(el, el.dataset.i18n));
+      byId("topic").placeholder = t("hint");
+      byId("apiKey").placeholder = t("keyHint");
+      byId("provider").querySelector('[value="deepseek"]').textContent = "DeepSeek · " + t("live");
+      byId("provider").querySelector('[value="gemini"]').textContent = "Google Gemini · " + t("live");
+      updateHints();
+      document.querySelectorAll(".node").forEach(node => {
+        node.querySelector(".badge").textContent = t(node.dataset.status);
+      });
+      if (lastReport) renderMetrics(lastReport);
+    }
+
+    document.querySelectorAll(".languages button").forEach(button => {
+      button.onclick = () => {
+        setLanguage(button.lang);
+        try { localStorage.setItem("verimesh_language", button.lang); } catch (_) {}
+      };
+    });
+
+    const example = byId("curlExample");
+    example.textContent = `curl '${window.location.origin}/api/v1/agent/invoke' -H 'Content-Type: application/json' -d '{"topic":"Verify HKMA stablecoin licensing requirements","provider":"demo"}'`;
+    let copyTimer;
+    byId("copyCurl").onclick = async function () {
+      clearTimeout(copyTimer);
+      try {
+        await navigator.clipboard.writeText(example.textContent);
+        label(this, "copied");
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents(example);
+        window.getSelection().removeAllRanges();
+        window.getSelection().addRange(range);
+        label(this, "manual");
+      }
+      copyTimer = setTimeout(() => label(this, "copy"), 2500);
+    };
+
     const DEFAULT_PRESETS = [
       {
-        label: "HKMA Stablecoin (EN)",
+        id: "hkma_stablecoin_en", label: "HKMA Stablecoin (EN)",
         topic: "Verify Hong Kong's stablecoin issuer licensing minimum capital requirements and reserve rules under HKMA's framework, and flag any discrepancies between official guidelines and media summaries."
       },
       {
-        label: "香港金管局稳定币 (中文)",
+        id: "hkma_stablecoin_zh", label: "香港金管局稳定币 (中文)",
         topic: "核验香港金管局（HKMA）稳定币发行人牌照的最低资本要求与储备资产规定，并对比官方指引与第三方媒体报道中是否存在口径差异。"
       },
       {
-        label: "SFC VATP Custody (EN)",
+        id: "vatp", label: "SFC VATP Custody (EN)",
         topic: "Cross-check Hong Kong SFC Virtual Asset Trading Platform (VATP) cold storage ratios and client asset insurance/compensation requirements across primary rules and commentary."
       }
     ];
@@ -464,23 +612,8 @@
     function syncByokVisibility() {
       const provider = document.getElementById("provider").value;
       const panel = document.getElementById("byokPanel");
-      const baseInput = document.getElementById("baseUrl");
-      const modelInput = document.getElementById("modelName");
-      if (provider === "demo") {
-        panel.style.display = "none";
-      } else {
-        panel.style.display = "grid";
-        if (provider === "deepseek") {
-          baseInput.placeholder = "默认: https://api.deepseek.com";
-          modelInput.placeholder = "默认: deepseek-chat";
-        } else if (provider === "gemini") {
-          baseInput.placeholder = "(Gemini 原生 SDK 无需填 Base URL)";
-          modelInput.placeholder = "默认: gemini-2.5-flash";
-        } else {
-          baseInput.placeholder = "如 https://api.otari.ai/api/v1 或 SCNet.AI";
-          modelInput.placeholder = "如 gpt-4o-mini / qwen";
-        }
-      }
+      panel.style.display = provider === "demo" ? "none" : "grid";
+      updateHints();
     }
 
     function onProviderChange() {
@@ -528,7 +661,8 @@
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "preset-btn";
-        btn.textContent = c.label;
+        if (Object.hasOwn(messages, c.id)) label(btn, c.id);
+        else btn.textContent = c.label;
         btn.addEventListener("click", () => setPreset(c.topic));
         box.appendChild(btn);
       });
@@ -616,7 +750,7 @@
       document.getElementById("mcp-trace-log").innerHTML = "";
       document.querySelectorAll("#agent-pipeline .node").forEach(node => {
         node.dataset.status = "idle";
-        node.querySelector(".badge").textContent = "Idle";
+        node.querySelector(".badge").textContent = t("idle");
       });
     }
 
@@ -625,7 +759,7 @@
       const node = document.querySelector(`[data-stage="${stage}"]`);
       if (node) {
         node.dataset.status = status;
-        node.querySelector(".badge").textContent = status;
+        node.querySelector(".badge").textContent = t(status);
       }
       if (detail) {
         const li = document.createElement("li");
@@ -638,21 +772,33 @@
       }
     }
 
-    function renderFinalReport(data) {
-      lastReport = data;
-      document.getElementById("results").style.display = "grid";
-
+    function renderMetrics(data) {
       const sources = data.sources || [];
+      const counts = [0, 0, 0];
+      for (const source of sources) {
+        const match = /^(?:tier\s*)?([123])\b/i.exec(String(source.tier ?? "").trim());
+        counts[match ? Number(match[1]) - 1 : 2]++;
+      }
       const conflicts = Number(data.conflict_count || 0);
       const mcpCalls = Number(data.mcp_calls || 0);
-      const modeLabel = data.mode === "demo_replay" ? "Demo Replay" : "Live Search";
+      const modeLabel = data.mode === "demo_replay" ? t("replay") : t("search");
 
       document.getElementById("metricPills").innerHTML = `
-        <span class="pill ${conflicts > 0 ? "warn" : "ok"}">Conflicts Flagged: <strong>${conflicts}</strong></span>
-        <span class="pill">Sources Graded: <strong>${sources.length}</strong></span>
-        <span class="pill">MCP Calls: <strong>${mcpCalls}</strong></span>
-        <span class="pill">Mode: <strong>${escapeHtml(modeLabel)}</strong></span>
+        <span class="pill ${conflicts > 0 ? "warn" : "ok"}">${t("conflicts")} <strong>${conflicts}</strong></span>
+        <span class="pill">${t("sources")} <strong>${sources.length}</strong></span>
+        <span class="pill">${t("calls")} <strong>${mcpCalls}</strong></span>
+        <span class="pill"><strong>${escapeHtml(modeLabel)}</strong></span>
+        ${counts.map((count, index) => `
+          <span class="pill tier-badge">${t("tier" + (index + 1))} <strong>${count}</strong></span>
+        `).join("")}
       `;
+    }
+
+    function renderFinalReport(data) {
+      lastReport = data;
+      byId("results").style.display = "grid";
+      renderMetrics(data);
+      const sources = data.sources || [];
 
       document.getElementById("report-container").innerHTML = renderMarkdown(data.report_markdown || "");
 
@@ -667,7 +813,7 @@
               <p class="source-excerpt">${escapeHtml(s.excerpt || "")}...</p>
             </div>
           `).join("")
-        : "<span style='color:#93a1c6'>No external sources retrieved.</span>";
+        : `<span data-i18n="empty">${t("empty")}</span>`;
     }
 
     function exportReport(fmt) {
@@ -685,6 +831,12 @@
       URL.revokeObjectURL(url);
     }
 
+    function showError(key, detail) {
+      const message = document.createElement("span");
+      label(message, key);
+      byId("errorBox").replaceChildren(message, detail ? " · " + detail : "");
+    }
+
     async function startVerification() {
       const topic = document.getElementById("topic").value.trim();
       const provider = document.getElementById("provider").value;
@@ -695,9 +847,9 @@
       const errorBox = document.getElementById("errorBox");
       const btn = document.getElementById("runBtn");
 
-      errorBox.textContent = "";
+      errorBox.replaceChildren();
       if (!topic) {
-        errorBox.textContent = "Please enter a claim or research topic.";
+        showError("required");
         return;
       }
 
@@ -706,7 +858,7 @@
 
       resetPipelineUI();
       btn.disabled = true;
-      btn.textContent = "Verifying across sources...";
+      label(btn, "busy");
 
       const seedUrls = rawUrls
         ? rawUrls.split(/[\n,]+/).map(u => u.trim()).filter(Boolean)
@@ -761,17 +913,17 @@
             } else if (eventName === "final_report") {
               renderFinalReport(payload);
             } else if (eventName === "error_event") {
-              errorBox.textContent = payload.detail || "Verification failed.";
+              showError("failed", payload.detail);
             }
           }
         }
       } catch (err) {
         if (err.name !== "AbortError") {
-          errorBox.textContent = `Verification stream error: ${err.message}`;
+          showError("stream", err.message);
         }
       } finally {
         btn.disabled = false;
-        btn.textContent = "Verify Across Sources";
+        label(btn, "run");
         activeAbort = null;
       }
     }
@@ -789,6 +941,9 @@
     });
 
     loadRouterPrefs();
+    let savedLanguage;
+    try { savedLanguage = localStorage.getItem("verimesh_language"); } catch (_) {}
+    setLanguage(savedLanguage);
     syncByokVisibility();
     loadPresets();
   </script>

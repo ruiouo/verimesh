@@ -5,16 +5,19 @@ from __future__ import annotations
 import json
 from dataclasses import asdict
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import AliasChoices, BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 
 from src.agent.orchestrator import MultiAgentResearcher
 from src.demo_cases import DEMO_SCENARIOS
 from src.llm_client import LLMConfigError, Provider
+from src.skills.web_research import is_safe_public_url
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = BASE_DIR / "static"
@@ -37,6 +40,12 @@ class ResearchRequest(BaseModel):
     model: str | None = Field(default=None, description="Optional model override")
     api_key: str | None = Field(default=None, description="Optional BYOK API key (never logged)")
     base_url: str | None = Field(default=None, description="Optional OpenAI-compatible base URL (e.g. SCNet.AI)")
+
+
+class AgentInvokeRequest(ResearchRequest):
+    topic: str = Field(validation_alias=AliasChoices("query", "topic"), min_length=2)
+    provider: Provider = "demo"
+    output_format: Literal["json", "markdown"] = "json"
 
 
 def _build_manifest() -> dict:
@@ -122,6 +131,8 @@ def _build_manifest() -> dict:
             "verify_stream_post": {"method": "POST", "path": "/api/verify/stream"},
             "verify_stream_get": {"method": "GET", "path": "/api/verify/stream"},
             "demo_cases": {"method": "GET", "path": "/api/demo-cases"},
+            "demo_case_detail": {"method": "GET", "path": "/api/demo-cases/{case_id}"},
+            "agent_invoke": {"method": "POST", "path": "/api/v1/agent/invoke"},
             "health": {"method": "GET", "path": "/api/health"},
         },
         "agent_network": {
@@ -212,6 +223,49 @@ async def list_demo_cases() -> dict:
             {"id": c.id, "label": c.label, "topic": c.topic}
             for c in DEMO_SCENARIOS
         ]
+    }
+
+
+@app.get("/api/demo-cases/{case_id}")
+async def demo_case_detail(case_id: str) -> dict:
+    for scenario in DEMO_SCENARIOS:
+        if scenario.id == case_id:
+            return asdict(scenario)
+    raise HTTPException(status_code=404, detail="Demo case not found")
+
+
+@app.post("/api/v1/agent/invoke")
+async def agent_invoke(payload: AgentInvokeRequest):
+    if payload.base_url and payload.provider in ("deepseek", "openai_compatible"):
+        if not (payload.api_key or "").strip():
+            raise HTTPException(status_code=400, detail="Custom base_url requires an API key")
+        safe, _ = await run_in_threadpool(is_safe_public_url, payload.base_url.strip())
+        if not safe:
+            raise HTTPException(status_code=400, detail="Invalid provider URL")
+
+    try:
+        report = await run_research(payload)
+    except HTTPException as exc:
+        # Provider errors can contain credentials or other request details.
+        detail = "Invalid provider configuration" if exc.status_code == 400 else "Research failed"
+        raise HTTPException(status_code=exc.status_code, detail=detail) from exc
+
+    if payload.output_format == "markdown":
+        return PlainTextResponse(report["report_markdown"], media_type="text/markdown")
+
+    sources = report["sources"]
+    return {
+        "reference": "AC-BF-1054",
+        "status": "ok",
+        "mode": report["mode"],
+        "conflict_count": report["conflict_count"],
+        "mcp_calls": report["mcp_calls"],
+        "tier_summary": {
+            f"tier_{n}": sum(source["tier"].startswith(f"Tier {n}") for source in sources)
+            for n in (1, 2, 3)
+        },
+        "sources": sources,
+        "report_markdown": report["report_markdown"],
     }
 
 

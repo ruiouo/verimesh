@@ -77,6 +77,8 @@ class VeriMeshTestSuite(unittest.TestCase):
                     f"Missing Tier 1 citation for case {case['id']}",
                 )
                 self.assertIn("Actionable Follow-up Recommendations", report["report_markdown"])
+                if case["id"] == "hkma_stablecoin_en":
+                    self.assertIn("Stablecoin", report["report_markdown"])
 
     def test_post_sse_stream_demo(self) -> None:
         resp = self.client.post(
