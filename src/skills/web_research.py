@@ -6,6 +6,9 @@ import asyncio
 import ipaddress
 import json
 import socket
+import re
+import xml.etree.ElementTree as ET
+from itertools import zip_longest
 from dataclasses import dataclass
 from urllib.parse import parse_qs, quote_plus, unquote, urlparse
 
@@ -135,13 +138,27 @@ def is_safe_public_url(url: str) -> tuple[bool, str | None]:
     return True, None
 
 
+def is_news_redirect(url: str) -> bool:
+    parsed = urlparse(url)
+    return parsed.hostname == "news.google.com" and parsed.path.startswith(("/rss/articles/", "/articles/", "/read/"))
+
+
+async def _check_request(request: httpx.Request) -> None:
+    safe, reason = await asyncio.to_thread(is_safe_public_url, str(request.url))
+    if not safe:
+        raise ValueError(reason)
+
+
 async def fetch_page(url: str, timeout: float = 15.0, max_chars: int = 8000) -> PageContent:
     """Fetch a single public web page or JSON endpoint and extract clean readable text."""
-    safe, reason = is_safe_public_url(url)
+    safe, reason = await asyncio.to_thread(is_safe_public_url, url)
     if not safe:
         return PageContent(url=url, title="", text="", error=reason or "Blocked URL")
+    if is_news_redirect(url):
+        return PageContent(url, "", "", "Google News redirect")
     try:
         async with httpx.AsyncClient(
+            event_hooks={"request": [_check_request]},
             headers=DEFAULT_HEADERS, follow_redirects=True, timeout=timeout
         ) as client:
             resp = await client.get(url)
@@ -191,10 +208,12 @@ async def search_web_ddg(query: str, max_results: int = 5) -> list[SearchResult]
     results: list[SearchResult] = []
     try:
         async with httpx.AsyncClient(
+            event_hooks={"request": [_check_request]},
             headers=DEFAULT_HEADERS, follow_redirects=True, timeout=12.0
         ) as client:
             resp = await client.post("https://html.duckduckgo.com/html/", data={"q": query})
-            resp.raise_for_status()
+            if resp.status_code != 200:
+                return []
             soup = BeautifulSoup(resp.text, "html.parser")
             for item in soup.select(".result")[:max_results]:
                 link = item.select_one(".result__a")
@@ -220,10 +239,12 @@ async def _search_ddg_lite(query: str, max_results: int = 5) -> list[SearchResul
     results: list[SearchResult] = []
     try:
         async with httpx.AsyncClient(
+            event_hooks={"request": [_check_request]},
             headers=DEFAULT_HEADERS, follow_redirects=True, timeout=12.0
         ) as client:
             resp = await client.post("https://lite.duckduckgo.com/lite/", data={"q": query})
-            resp.raise_for_status()
+            if resp.status_code != 200:
+                return []
             soup = BeautifulSoup(resp.text, "html.parser")
             for link in soup.select("a.result-link")[:max_results]:
                 href = _unwrap_ddg_url(str(link.get("href", "")))
@@ -245,12 +266,12 @@ async def _search_bing_rss(query: str, max_results: int = 5) -> list[SearchResul
         mkt = "zh-HK" if has_cjk else "en-HK"
         url = f"https://www.bing.com/search?q={quote_plus(query)}&format=rss&mkt={mkt}"
         async with httpx.AsyncClient(
+            event_hooks={"request": [_check_request]},
             headers=DEFAULT_HEADERS, follow_redirects=True, timeout=12.0
         ) as client:
             resp = await client.get(url)
             if resp.status_code != 200:
                 return results
-            import xml.etree.ElementTree as ET
             root = ET.fromstring(resp.text)
             for item in root.findall(".//item")[:max_results]:
                 link = (item.findtext("link") or "").strip()
@@ -271,29 +292,25 @@ async def _search_google_news_rss(query: str, max_results: int = 5) -> list[Sear
         hl, ceid = ("zh-HK", "HK:zh-Hant") if has_cjk else ("en-HK", "HK:en")
         url = f"https://news.google.com/rss/search?q={quote_plus(query)}&hl={hl}&gl=HK&ceid={ceid}"
         async with httpx.AsyncClient(
+            event_hooks={"request": [_check_request]},
             headers=DEFAULT_HEADERS, follow_redirects=True, timeout=12.0
         ) as client:
             resp = await client.get(url)
             if resp.status_code != 200:
                 return results
-            soup = BeautifulSoup(resp.text, "html.parser")
-            for item in soup.find_all("item")[:max_results]:
-                title = item.title.get_text(strip=True) if item.title else ""
-                link_tag = item.find("link")
-                raw_link = ""
-                if link_tag:
-                    raw_link = (link_tag.get_text(strip=True) or str(link_tag.next_sibling or "")).strip()
-                src_tag = item.find("source")
-                src_url = str(src_tag.get("url", "")).strip() if src_tag else ""
-                target_url = raw_link if raw_link.startswith("http") else src_url
-                if target_url.startswith("http"):
-                    results.append(
-                        SearchResult(
-                            title=title or target_url,
-                            url=target_url,
-                            snippet=f"Source: {src_url or target_url} — {title}",
-                        )
-                    )
+            for item in ET.fromstring(resp.text).findall(".//item"):
+                link = (item.findtext("link") or "").strip()
+                title = (item.findtext("title") or "").strip()
+                desc = BeautifulSoup(item.findtext("description") or "", "html.parser").get_text(" ", strip=True)
+                source = item.find("source")
+                publisher = source.get("url", "") if source is not None else ""
+                if link.startswith(("https://", "http://")) and (title or desc):
+                    snippet = desc or title
+                    if publisher:
+                        snippet += f" (Source: {publisher})"
+                    results.append(SearchResult(title, link, snippet))
+                    if len(results) >= max_results * 4:
+                        break
     except Exception:
         return results
     return results
@@ -309,7 +326,9 @@ async def _search_wikipedia(query: str, max_results: int = 3) -> list[SearchResu
             f"?action=query&list=search&srsearch={quote_plus(query)}&srlimit={max_results}&format=json"
         )
         wiki_headers = {"User-Agent": "VeriMesh/0.3 (https://verimesh.onrender.com)"}
-        async with httpx.AsyncClient(headers=wiki_headers, timeout=10.0) as client:
+        async with httpx.AsyncClient(
+            event_hooks={"request": [_check_request]}, headers=wiki_headers, timeout=10.0
+        ) as client:
             resp = await client.get(api_url)
             resp.raise_for_status()
             items = resp.json().get("query", {}).get("search", [])
@@ -326,15 +345,46 @@ async def _search_wikipedia(query: str, max_results: int = 3) -> list[SearchResu
 
 
 async def search_web_resilient(query: str, max_results: int = 5) -> list[SearchResult]:
-    """Search with DDG HTML/Lite, Bing RSS, Google News RSS, and Wikipedia fallbacks."""
-    for searcher in (
-        search_web_ddg,
-        _search_ddg_lite,
-        _search_bing_rss,
-        _search_google_news_rss,
-        _search_wikipedia,
-    ):
-        hits = await searcher(query, max_results=max_results)
-        if hits:
-            return hits
-    return []
+    """Combine providers so generic results and redirect links cannot crowd out alternatives."""
+    if max_results <= 0 or not query.strip():
+        return []
+    primary = await search_web_ddg(query, max_results)
+    if len(primary) >= max_results and all(not is_news_redirect(h.url) for h in primary):
+        return primary[:max_results]
+
+    keywords = _core_keywords(query)
+    news, bing, wiki, lite = await asyncio.gather(
+        _search_google_news_rss(query, max_results),
+        _search_bing_rss(query, max_results),
+        _search_wikipedia(keywords, max_results),
+        _search_ddg_lite(query, max_results),
+    )
+    if keywords != query and len(news) < max_results:
+        news += await _search_google_news_rss(keywords, max_results)
+
+    unique = {}
+    for row in zip_longest(primary, news, wiki, lite, bing):
+        for hit in row:
+            if hit and (hit.title or hit.snippet):
+                previous = unique.get(hit.url)
+                if not previous or len(hit.snippet) > len(previous.snippet):
+                    unique[hit.url] = hit
+    # HK feeds often use traditional characters for simplified query terms.
+    variants = str.maketrans("強積對沖", "强积对冲")
+    terms = keywords.lower().translate(variants).split()
+
+    def relevance(hit: SearchResult) -> int:
+        content = (hit.title + " " + hit.snippet).lower().translate(variants)
+        return sum(term in content for term in terms) + sum(
+            term in hit.title.lower().translate(variants) for term in terms
+        )
+
+    return sorted(unique.values(), key=relevance, reverse=True)[:max_results]
+
+
+def _core_keywords(query: str) -> str:
+    cleaned = re.sub(r"site:\S+|核验|核驗|取消|生效日期|具体|具體|安排|的|香港", " ", query)
+    stop = {"the", "of", "for", "in", "what", "is", "official", "effective", "date", "when", "did", "guideline"}
+    words = re.findall(r"[A-Za-z0-9]+|[一-鿿]+", cleaned)
+    terms = list(dict.fromkeys(w for w in words if w.lower() not in stop))
+    return " ".join(terms[:4]) or query

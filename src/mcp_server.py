@@ -83,6 +83,8 @@ async def invoke_mcp_tool(name: str, arguments: dict[str, Any]) -> Any:
     result = await mcp.call_tool(name, arguments)
     structured = getattr(result, "structured_content", None)
     if structured is not None:
+        if isinstance(structured, dict) and list(structured.keys()) == ["result"]:
+            return structured["result"]
         return structured
 
     content_items = getattr(result, "content", None) or []

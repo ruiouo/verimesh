@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
+
+import httpx
 from typing import Literal
 
 from dotenv import load_dotenv
@@ -66,15 +69,18 @@ class UnifiedLLMClient:
         base_url = self.base_url or default_base
         model = self.model or default_model
 
-        client = AsyncOpenAI(api_key=api_key, base_url=base_url)
-        response = await client.chat.completions.create(
-            model=model,
-            temperature=temperature,
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-        )
+        async with AsyncOpenAI(
+            api_key=api_key, base_url=base_url, timeout=45, max_retries=0,
+            http_client=httpx.AsyncClient(follow_redirects=False),
+        ) as client:
+            response = await client.chat.completions.create(
+                model=model,
+                temperature=temperature,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+            )
         return (response.choices[0].message.content or "").strip()
 
     async def _generate_gemini(self, system_prompt: str, user_prompt: str, temperature: float) -> str:
@@ -87,12 +93,12 @@ class UnifiedLLMClient:
 
         model = self.model or os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
         client = genai.Client(api_key=api_key)
-        response = await client.aio.models.generate_content(
+        response = await asyncio.wait_for(client.aio.models.generate_content(
             model=model,
             contents=user_prompt,
             config=types.GenerateContentConfig(
                 system_instruction=system_prompt,
                 temperature=temperature,
             ),
-        )
+        ), timeout=45)
         return (response.text or "").strip()

@@ -12,7 +12,7 @@ from typing import Any
 from src.demo_cases import match_demo_scenario
 from src.llm_client import Provider, UnifiedLLMClient
 from src.mcp_server import invoke_mcp_tool
-from src.skills.web_research import PageContent, evaluate_source_tier
+from src.skills.web_research import PageContent, evaluate_source_tier, is_news_redirect
 
 PLANNER_SYSTEM_PROMPT = """# Role
 You are the Lead Research Planner in a multi-agent fact-verification system (VeriMesh).
@@ -119,6 +119,22 @@ def _count_conflicts(report_markdown: str) -> int:
     return len(conflict_lines)
 
 
+def _evidence(url: str, item: dict, hit: dict) -> PageContent | None:
+    text = (item.get("text") or "").strip()
+    final_url = item.get("url") or url
+    redirect = is_news_redirect(url) or is_news_redirect(final_url)
+    if not redirect and not item.get("error") and len(text) >= 80:
+        return PageContent(final_url, item.get("title") or hit.get("title", ""), text)
+    title = (hit.get("title") or "").strip()
+    snippet = (hit.get("snippet") or "").strip()
+    excerpt = "\n".join(dict.fromkeys(filter(None, (title, snippet))))
+    if excerpt and excerpt != url:
+        return PageContent(url, title or url, "[Search snippet only]\n" + excerpt)
+    if not hit and text and not redirect and not item.get("error"):
+        return PageContent(final_url, item.get("title", ""), text)
+    return None
+
+
 class MultiAgentResearcher:
     """Coordinates Planner, Web Researcher (MCP), and Verifier & Synthesizer agents."""
 
@@ -210,11 +226,14 @@ class MultiAgentResearcher:
                 "detail": "Executing orthogonal MCP web_search tools...",
             },
         )
+        metadata = {}
         discovered_urls = list(clean_urls)
         if not discovered_urls:
             for q in queries:
                 hits = await invoke_mcp_tool("web_search", {"query": q["query"], "max_results": 3})
                 mcp_calls += 1
+                if isinstance(hits, dict) and isinstance(hits.get("result"), list):
+                    hits = hits["result"]
                 hit_list = hits if isinstance(hits, list) else []
                 yield (
                     "stage",
@@ -227,6 +246,8 @@ class MultiAgentResearcher:
                 )
                 for hit in hit_list:
                     url = hit.get("url") if isinstance(hit, dict) else None
+                    if url and (url not in metadata or hit.get("snippet")):
+                        metadata[url] = hit
                     if url and url not in discovered_urls:
                         discovered_urls.append(url)
                 if len(discovered_urls) >= 6:
@@ -253,17 +274,10 @@ class MultiAgentResearcher:
         mcp_calls += len(target_urls)
 
         valid_pages: list[PageContent] = []
-        for item in fetched_raw:
-            if not isinstance(item, dict):
-                continue
-            if not item.get("error") and item.get("text"):
-                valid_pages.append(
-                    PageContent(
-                        url=str(item.get("url", "")),
-                        title=str(item.get("title", "")),
-                        text=str(item.get("text", "")),
-                    )
-                )
+        for url, item in zip(target_urls, fetched_raw):
+            page = _evidence(url, item if isinstance(item, dict) else {}, metadata.get(url, {}))
+            if page:
+                valid_pages.append(page)
 
         # Grade each valid page through MCP grade_source_authority
         source_tiers: dict[str, str] = {}

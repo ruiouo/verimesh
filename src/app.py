@@ -234,15 +234,17 @@ async def demo_case_detail(case_id: str) -> dict:
     raise HTTPException(status_code=404, detail="Demo case not found")
 
 
-@app.post("/api/v1/agent/invoke")
-async def agent_invoke(payload: AgentInvokeRequest):
-    if payload.base_url and payload.provider in ("deepseek", "openai_compatible"):
+async def _validate_provider(payload: ResearchRequest) -> None:
+    if (payload.base_url or "").strip() and payload.provider in ("deepseek", "openai_compatible"):
         if not (payload.api_key or "").strip():
             raise HTTPException(status_code=400, detail="Custom base_url requires an API key")
         safe, _ = await run_in_threadpool(is_safe_public_url, payload.base_url.strip())
         if not safe:
             raise HTTPException(status_code=400, detail="Invalid provider URL")
 
+
+@app.post("/api/v1/agent/invoke")
+async def agent_invoke(payload: AgentInvokeRequest):
     try:
         report = await run_research(payload)
     except HTTPException as exc:
@@ -271,6 +273,7 @@ async def agent_invoke(payload: AgentInvokeRequest):
 
 @app.post("/api/research")
 async def run_research(payload: ResearchRequest) -> dict:
+    await _validate_provider(payload)
     try:
         agent = MultiAgentResearcher(
             provider=payload.provider,
@@ -283,7 +286,7 @@ async def run_research(payload: ResearchRequest) -> dict:
     except LLMConfigError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Research failed: {exc}") from exc
+        raise HTTPException(status_code=500, detail="Research failed") from exc
 
 
 def _stream_verification_response(
@@ -308,7 +311,7 @@ def _stream_verification_response(
             err = {"detail": str(exc)}
             yield f"event: error_event\ndata: {json.dumps(err, ensure_ascii=False)}\n\n"
         except Exception as exc:
-            err = {"detail": f"Verification failed: {exc}"}
+            err = {"detail": "Verification failed"}
             yield f"event: error_event\ndata: {json.dumps(err, ensure_ascii=False)}\n\n"
 
     return StreamingResponse(
@@ -324,6 +327,7 @@ def _stream_verification_response(
 @app.post("/api/verify/stream")
 async def stream_verification_post(payload: ResearchRequest) -> StreamingResponse:
     """SSE stream endpoint accepting BYOK credentials safely in POST JSON body."""
+    await _validate_provider(payload)
     return _stream_verification_response(
         topic=payload.topic,
         urls=payload.urls,

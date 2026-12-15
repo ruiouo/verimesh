@@ -110,6 +110,17 @@ class VeriMeshTestSuite(unittest.TestCase):
         self.assertEqual(tier1["tier"], "Tier 1 (Official/Primary)")
         self.assertEqual(tier3["tier"], "Tier 3 (Secondary/Web)")
 
+    def test_mcp_web_search_unwraps_list_payload(self) -> None:
+        from unittest.mock import AsyncMock, patch
+        from src.skills.web_research import SearchResult
+
+        fake_hits = [SearchResult(title="HKMA", url="https://www.hkma.gov.hk/", snippet="Official release")]
+        with patch("src.mcp_server.search_web_resilient", new=AsyncMock(return_value=fake_hits)):
+            res = asyncio.run(invoke_mcp_tool("web_search", {"query": "HKMA", "max_results": 2}))
+        self.assertIsInstance(res, list)
+        self.assertEqual(len(res), 1)
+        self.assertEqual(res[0]["url"], "https://www.hkma.gov.hk/")
+
 
 if __name__ == "__main__":
     unittest.main()
