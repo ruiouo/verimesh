@@ -1,696 +1,153 @@
-<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-  <meta charset="UTF-8" />
-  <title>AC-BF-1054 | VeriMesh (溯源智核) Project Proposal</title>
-  <style>
-    @page {
-      size: 13.333in 7.5in;
-      margin: 0;
-    }
-    * {
-      box-sizing: border-box;
-      -webkit-print-color-adjust: exact;
-      print-color-adjust: exact;
-    }
-    body {
-      margin: 0;
-      padding: 0;
-      font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", Inter, sans-serif;
-      background: #0b1120;
-      color: #e6eefc;
-    }
-    .slide {
-      width: 13.333in;
-      height: 7.5in;
-      padding: 0.44in 0.56in 0.38in;
-      position: relative;
-      overflow: hidden;
-      background: radial-gradient(circle at 88% 12%, rgba(45, 212, 191, 0.12), transparent 36%),
-                  radial-gradient(circle at 10% 90%, rgba(91, 140, 255, 0.14), transparent 40%),
-                  linear-gradient(135deg, #070b16 0%, #0d152a 100%);
-      page-break-after: always;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-    }
-    .slide:last-child {
-      page-break-after: auto;
-    }
-    .topbar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      border-bottom: 1px solid rgba(147, 163, 204, 0.22);
-      padding-bottom: 8px;
-      margin-bottom: 14px;
-      font-size: 12px;
-      color: #93a3cc;
-      letter-spacing: 0.4px;
-    }
-    .topbar .tag {
-      background: rgba(91, 140, 255, 0.16);
-      border: 1px solid rgba(91, 140, 255, 0.4);
-      color: #a9c4ff;
-      padding: 3px 10px;
-      border-radius: 999px;
-      font-weight: 600;
-    }
-    .topbar .weight {
-      background: rgba(45, 212, 191, 0.14);
-      border: 1px solid rgba(45, 212, 191, 0.4);
-      color: #5eead4;
-      padding: 3px 10px;
-      border-radius: 999px;
-      font-weight: 600;
-    }
-    h1 {
-      margin: 0 0 6px;
-      font-size: 34px;
-      line-height: 1.18;
-      background: linear-gradient(90deg, #ffffff 0%, #9ec0ff 60%, #5eead4 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-    }
-    h2 {
-      margin: 0 0 4px;
-      font-size: 25px;
-      line-height: 1.22;
-      color: #f1f5ff;
-    }
-    .zh-sub {
-      margin: 0 0 14px;
-      font-size: 14px;
-      color: #8fa6d6;
-      font-weight: 500;
-    }
-    .content {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      gap: 12px;
-    }
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
-    .split-60-40 { display: grid; grid-template-columns: 1.45fr 1fr; gap: 16px; }
-    .card {
-      background: rgba(17, 25, 48, 0.88);
-      border: 1px solid rgba(56, 80, 138, 0.5);
-      border-radius: 12px;
-      padding: 14px 16px;
-    }
-    .card.accent {
-      border-color: rgba(45, 212, 191, 0.55);
-      background: linear-gradient(180deg, rgba(19, 34, 58, 0.94), rgba(14, 22, 42, 0.94));
-    }
-    .card.warn {
-      border-color: rgba(245, 158, 11, 0.55);
-    }
-    .card h3 {
-      margin: 0 0 6px;
-      font-size: 14.5px;
-      color: #9dc0ff;
-    }
-    .card.accent h3 { color: #5eead4; }
-    .card.warn h3 { color: #fbbf24; }
-    .card p, .card li {
-      margin: 4px 0;
-      font-size: 12.6px;
-      line-height: 1.48;
-      color: #d6e2fb;
-    }
-    .card ul { margin: 4px 0 0; padding-left: 16px; }
-    .kpi {
-      font-size: 26px;
-      font-weight: 800;
-      color: #5eead4;
-      margin-bottom: 2px;
-    }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 12px;
-      background: rgba(14, 21, 41, 0.92);
-      border-radius: 10px;
-      overflow: hidden;
-    }
-    th, td {
-      border: 1px solid rgba(56, 80, 138, 0.45);
-      padding: 7px 10px;
-      text-align: left;
-      vertical-align: top;
-      line-height: 1.4;
-    }
-    th {
-      background: rgba(34, 51, 94, 0.85);
-      color: #dbe7ff;
-      font-weight: 700;
-    }
-    .badge {
-      display: inline-block;
-      padding: 2px 7px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 700;
-    }
-    .b-red { background: rgba(248, 113, 113, 0.18); color: #fca5a5; border: 1px solid rgba(248, 113, 113, 0.45); }
-    .b-warn { background: rgba(245, 158, 11, 0.18); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.45); }
-    .b-ok { background: rgba(52, 211, 153, 0.18); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.45); }
-    .b-blue { background: rgba(91, 140, 255, 0.18); color: #a9c4ff; border: 1px solid rgba(91, 140, 255, 0.45); }
-    .footer {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      border-top: 1px solid rgba(147, 163, 204, 0.18);
-      padding-top: 7px;
-      margin-top: 10px;
-      font-size: 11px;
-      color: #7f91bc;
-    }
-    code {
-      background: rgba(91, 140, 255, 0.16);
-      color: #a5f3fc;
-      padding: 1px 5px;
-      border-radius: 4px;
-      font-family: Consolas, monospace;
-      font-size: 11.5px;
-    }
-    .cover-hero {
-      padding: 18px 22px;
-      border-radius: 14px;
-      background: linear-gradient(120deg, rgba(24, 38, 74, 0.92), rgba(15, 29, 54, 0.92));
-      border: 1px solid rgba(91, 140, 255, 0.45);
-    }
-    .flow-bar {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 10px;
-    }
-    .flow-step {
-      background: rgba(20, 32, 62, 0.9);
-      border: 1px solid rgba(91, 140, 255, 0.4);
-      border-radius: 10px;
-      padding: 10px 12px;
-    }
-    .flow-step .num {
-      font-size: 11px;
-      font-weight: 700;
-      color: #5eead4;
-      margin-bottom: 3px;
-    }
-    .flow-step b { font-size: 13px; color: #f1f5ff; }
-    .flow-step p { font-size: 11.5px; margin: 4px 0 0; color: #b7c8eb; }
-  </style>
-</head>
-<body>
-
-  <!-- SLIDE 1: Cover & Project Information -->
-  <section class="slide">
-    <div class="topbar">
-      <span class="tag">Hong Kong AI Agents Challenge 2026 · 智赋香江</span>
-      <span>Participant Ref: <strong>AC-BF-1054</strong> · Team: <strong>VeriMesh (溯源智核)</strong></span>
-    </div>
-    <div class="content">
-      <div class="cover-hero">
-        <h1>VeriMesh (溯源智核): Conflict-Auditing &amp; Provenance-First Multi-Agent System</h1>
-        <p class="zh-sub" style="font-size:16px; margin-bottom:10px;">
-          面向香港及大湾区跨境金融合规与投研决策的开放式多源冲突核验智能体（Assigned Track: Finance &amp; Business · Scenario 1）
-        </p>
-        <p style="font-size:14px; color:#d7e5ff; margin:0;">
-          <strong>One-Line Pitch:</strong> Turns contradictory cross-border financial rules and media noise into audit-ready, sentence-level verifiable intelligence in under 60 seconds — explicitly flagging conflicts rather than averaging them into hallucinations.
-        </p>
-      </div>
-      <div class="grid-2">
-        <div class="card">
-          <h3>1. Basic Information &amp; Team Composition / 基本信息与分工</h3>
-          <ul>
-            <li><strong>Application ID / 参赛编号：</strong><code>AC-BF-1054</code></li>
-            <li><strong>Track / 赛道：</strong>Designated Track — Finance &amp; Business（金融与商业指定赛道 · 场景 1：信息研判与快速决策）</li>
-            <li><strong>Team / 团队成员：</strong><strong>Guo Rui (ruiouo)</strong> — Lead Architect &amp; Full-Stack Engineer（三阶段智能体编排、FastAPI + MCP 协议层、Open Agentic Web 安全隔离前端与路演交付）</li>
-            <li><strong>Dual-Track Compatibility：</strong>同时符合 <code>Open Agentic Web (Profile 0.3)</code> 开放互操作标准，可被外部智能体直接发现与调用。</li>
-          </ul>
-        </div>
-        <div class="card accent">
-          <h3>Live Deliverables / 可核验在线交付物</h3>
-          <ul>
-            <li><strong>Live Web Demo：</strong><code>https://verimesh.onrender.com/</code>（内置零额度沙盒 + BYOK 实时检索）</li>
-            <li><strong>Agent Discovery Manifest：</strong><code>https://verimesh.onrender.com/agent-manifest.json</code> &amp; <code>/.well-known/agent.json</code></li>
-            <li><strong>Open Source Repository：</strong><code>https://github.com/ruiouo/verimesh</code></li>
-            <li><strong>Automated Verification：</strong>6/6 核心接口与 MCP/SSRF 单元测试通过（<code>unittest</code>）</li>
-          </ul>
-        </div>
-      </div>
-    </div>
-    <div class="footer">
-      <span>AC-BF-1054 · VeriMesh (溯源智核)</span>
-      <span>Slide 1 / 10 — Section 1: Project Information</span>
-    </div>
-  </section>
-
-  <!-- SLIDE 2: Industry Pain Points & Business Challenges -->
-  <section class="slide">
-    <div class="topbar">
-      <span class="tag">Section 2 · Industry Pain Points &amp; Challenges</span>
-      <span class="weight">Judging Weight: Scenario Adaptability 25%</span>
-    </div>
-    <div>
-      <h2>The "Silent Conflict" Crisis in HK Cross-Border Financial Decisions</h2>
-      <p class="zh-sub">香港跨境金融研判的「静默冲突」危机：政策高频迭代、旧口径混杂与单模型 AI 强行平滑幻觉</p>
-    </div>
-    <div class="content">
-      <div class="grid-3">
-        <div class="card warn">
-          <h3>1. 高频新规引发跨源口径冲突</h3>
-          <p>2025–2026 年香港密集实施《稳定币条例》(Cap. 656)、多次修订 New CIES 及扩容大湾区「跨境理财通 2.0」。搜索引擎前排混杂 2024 旧规、自媒体标题党与 2026 最新官宣细则，极易误判。</p>
-        </div>
-        <div class="card warn">
-          <h3>2. 通用 AI 搜索「强行平滑矛盾」</h3>
-          <p>传统单模型 RAG 把互相矛盾的数值（如 SFC 500 万 vs HKMA 2,500 万港元资本要求、New CIES 1,500 万总上限 vs 1,000 万住宅子上限）融合成一段“看似流畅”的总结，掩盖合规红线。</p>
-        </div>
-        <div class="card">
-          <h3>3. 机构数据主权与黑盒锁定</h3>
-          <p>持牌机构无法将敏感研判查询与 API 密钥托管给封闭 SaaS；且传统脚本无法通过 MCP 或开放网络协议被企业既有工作流直接发现与复用。</p>
-        </div>
-      </div>
-      <div class="card accent">
-        <h3>Target Customers &amp; High-Frequency Scenarios / 目标客户与核心痛点场景</h3>
-        <div class="grid-4" style="margin-top:6px;">
-          <div><strong>持牌券商 / 银行研究部</strong><p>快速比对 HKMA/SFC 监管更新与市场研报口径差异</p></div>
-          <div><strong>私人银行 / 家族办公室</strong><p>New CIES 资产配比与指定账户合规尽调预审</p></div>
-          <div><strong>大湾区跨境财富顾问</strong><p>理财通 2.0 银行/券商双通道额度拆分与净汇出核查</p></div>
-          <div><strong>Web3 合规与风控律所</strong><p>稳定币发行人及 VATP 托管牌照红线条款核验</p></div>
-        </div>
-      </div>
-    </div>
-    <div class="footer">
-      <span>AC-BF-1054 · VeriMesh (溯源智核)</span>
-      <span>Slide 2 / 10 — Section 2: Pain Points &amp; Target Users</span>
-    </div>
-  </section>
-
-  <!-- SLIDE 3: End-to-End Decision Workflow & 3 HK Conflict Benchmarks -->
-  <section class="slide">
-    <div class="topbar">
-      <span class="tag">Section 2 · User Journey &amp; Representative Cases</span>
-      <span class="weight">Judging Weight: Scenario Adaptability 25%</span>
-    </div>
-    <div>
-      <h2>4-Step Audit Workflow &amp; 3 Real HK Regulatory Conflict Benchmarks</h2>
-      <p class="zh-sub">从「自然语言提问」到「审计级冲突矩阵」：3 大香港高频真实矛盾基准实战验证</p>
-    </div>
-    <div class="content">
-      <div class="flow-bar">
-        <div class="flow-step"><div class="num">STEP 01</div><b>输入合规/投研命题</b><p>自然语言提问（中/英），支持指定种子 URL 或开放搜索</p></div>
-        <div class="flow-step"><div class="num">STEP 02</div><b>正交拆解检索维度</b><p>Planner 自动拆分官方源、量化指标与反证冲突 3 类查询</p></div>
-        <div class="flow-step"><div class="num">STEP 03</div><b>MCP 分级并发抓证</b><p>执行 <code>web_search</code> / <code>fetch_webpage</code> / <code>grade_source_authority</code></p></div>
-        <div class="flow-step"><div class="num">STEP 04</div><b>输出冲突矩阵与底稿</b><p>逐句 <code>[n]</code> 溯源引用 + 可执行后续核查建议，一键导出</p></div>
-      </div>
-      <table>
-        <thead>
-          <tr>
-            <th style="width:19%;">香港金融实测场景</th>
-            <th style="width:31%;">Tier 1 官方权威真相 (HKMA / SFC / HKSAR)</th>
-            <th style="width:32%;">Tier 2/3 媒体与机构常见误导口径</th>
-            <th style="width:18%;">VeriMesh 冲突判定</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td><strong>Case 1 · HKMA《稳定币条例》(Cap. 656)</strong></td>
-            <td>实缴股本下限 <strong>2,500 万港元</strong>；<strong>严禁向持有人派息</strong>；仅 HKMA 持牌稳定币可售予零售。</td>
-            <td>自媒体混淆 SFC VATP（500 万）与 Staking 规则，称“可买生息稳定币 / 散户可自由买 USDT”。</td>
-            <td><span class="badge b-red">🔴 Conflict Flagged</span><br/>资本/派息/零售 3 处冲突</td>
-          </tr>
-          <tr>
-            <td><strong>Case 2 · New CIES 2025–2026 新规</strong></td>
-            <td>房产总上限 <strong>1,500 万</strong>但<strong>住宅子上限锁死 1,000 万</strong>；净资产审查期 6 个月；指定账户禁转仓。</td>
-            <td>中介软文宣称“买一套 3,000 万住宅即可抵 1,500 万”或仍写“24 个月审查 / 存量港股可转仓”。</td>
-            <td><span class="badge b-red">🔴 Conflict Flagged</span><br/>误算 500 万 + 拒签风险</td>
-          </tr>
-          <tr>
-            <td><strong>Case 3 · 跨境理财通 2.0 (WMC 2.0)</strong></td>
-            <td>总额度 <strong>300 万 RMB</strong>；银行+券商双通道并行时各分 <strong>150 万 + 150 万</strong>；按净汇出计算。</td>
-            <td>部分券商宣传“券商通道独享 300 万”或“账户浮盈超 300 万将被强制平仓”。</td>
-            <td><span class="badge b-warn">⚠️ Conflict Flagged</span><br/>双通道硬上限纠偏</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-    <div class="footer">
-      <span>AC-BF-1054 · VeriMesh (溯源智核)</span>
-      <span>Slide 3 / 10 — Section 2: User Journey &amp; HK Conflict Cases</span>
-    </div>
-  </section>
-
-  <!-- SLIDE 4: Technical Architecture -->
-  <section class="slide">
-    <div class="topbar">
-      <span class="tag">Section 3 · Technical Solution &amp; Architecture</span>
-      <span class="weight">Judging Weight: Tech Innovation &amp; Safety 30%</span>
-    </div>
-    <div>
-      <h2>System Architecture: 3-Stage Multi-Agent Pipeline + MCP + Open Web</h2>
-      <p class="zh-sub">解耦式三阶段多智能体编排、标准化 MCP 工具总线与 Open Agentic Web Profile 0.3 互操作架构</p>
-    </div>
-    <div class="content">
-      <div class="card" style="padding:12px 16px;">
-        <svg viewBox="0 0 1120 265" width="100%" height="235" xmlns="http://www.w3.org/2000/svg">
-          <defs>
-            <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-              <path d="M0,0 L8,4 L0,8 Z" fill="#5eead4" />
-            </marker>
-          </defs>
-          <!-- Top Layer: Open Agentic Web -->
-          <rect x="10" y="10" width="1100" height="58" rx="10" fill="#132242" stroke="#5b8cff" stroke-width="1.5"/>
-          <text x="28" y="34" fill="#a9c4ff" font-size="14" font-weight="bold">Presentation &amp; Open Agentic Web Layer (FastAPI + CORS + SSE)</text>
-          <text x="28" y="54" fill="#d7e5ff" font-size="12">Glass-Box Web UI (static/index.html)  |  BYOK POST /api/verify/stream  |  GET /agent-manifest.json  |  /.well-known/agent.json  |  /verimesh.network.json</text>
-
-          <!-- Middle Layer: 3 Agents -->
-          <rect x="10" y="88" width="330" height="96" rx="10" fill="#101c38" stroke="#5eead4" stroke-width="1.5"/>
-          <text x="26" y="114" fill="#5eead4" font-size="15" font-weight="bold">1. Planner Agent</text>
-          <text x="26" y="136" fill="#dbe7ff" font-size="12">• 消除确认偏见：生成 2–3 路正交查询</text>
-          <text x="26" y="154" fill="#dbe7ff" font-size="12">• 定向官方源 (site:hkma.gov.hk / sfc.hk)</text>
-          <text x="26" y="172" fill="#93a3cc" font-size="11.5">输出严格 JSON 核验计划</text>
-
-          <line x1="340" y1="136" x2="390" y2="136" stroke="#5eead4" stroke-width="2" marker-end="url(#arrow)"/>
-
-          <rect x="394" y="88" width="335" height="96" rx="10" fill="#101c38" stroke="#5eead4" stroke-width="1.5"/>
-          <text x="410" y="114" fill="#5eead4" font-size="15" font-weight="bold">2. Web Researcher Agent (MCP)</text>
-          <text x="410" y="136" fill="#dbe7ff" font-size="12">• 通过 MCPServer.call_tool 真协议调用</text>
-          <text x="410" y="154" fill="#dbe7ff" font-size="12">• 多源兜底检索 + SSRF 私网拦截</text>
-          <text x="410" y="172" fill="#93a3cc" font-size="11.5">自动标记 Tier 1 / Tier 2 / Tier 3 权威度</text>
-
-          <line x1="729" y1="136" x2="779" y2="136" stroke="#5eead4" stroke-width="2" marker-end="url(#arrow)"/>
-
-          <rect x="783" y="88" width="327" height="96" rx="10" fill="#101c38" stroke="#5eead4" stroke-width="1.5"/>
-          <text x="799" y="114" fill="#5eead4" font-size="15" font-weight="bold">3. Verifier &amp; Synthesizer</text>
-          <text x="799" y="136" fill="#dbe7ff" font-size="12">• 封闭世界约束 (Closed-World Grounding)</text>
-          <text x="799" y="154" fill="#dbe7ff" font-size="12">• 显式标记 ⚠️ Conflict 与缺失证据</text>
-          <text x="799" y="172" fill="#93a3cc" font-size="11.5">产出对照矩阵 + [n] 溯源 + 后续核查建议</text>
-
-          <!-- Bottom Layer: MCP & LLM Router -->
-          <rect x="10" y="204" width="540" height="52" rx="10" fill="#141e36" stroke="#3b528c" stroke-width="1.5"/>
-          <text x="26" y="226" fill="#a9c4ff" font-size="13" font-weight="bold">MCP Server Bus (src/mcp_server.py · mcp&gt;=2.0)</text>
-          <text x="26" y="244" fill="#c7d6f5" font-size="11.5">Tools: web_search | fetch_webpage | grade_source_authority | research_and_brief</text>
-
-          <rect x="570" y="204" width="540" height="52" rx="10" fill="#141e36" stroke="#3b528c" stroke-width="1.5"/>
-          <text x="586" y="226" fill="#a9c4ff" font-size="13" font-weight="bold">Pluggable Inference Router (Zero Vendor Lock-In)</text>
-          <text x="586" y="244" fill="#c7d6f5" font-size="11.5">Demo Sandbox (0 Quota) | DeepSeek | Gemini | OpenAI-Compat (SCNet.AI MaaS / Otari)</text>
-        </svg>
-      </div>
-      <div class="grid-2">
-        <div class="card">
-          <h3>真 MCP 协议闭环 (Real MCP Execution)</h3>
-          <p>阶段 2 并非直接调用普通 Python 函数，而是通过 <code>mcp.server.mcpserver.MCPServer</code> 与 <code>invoke_mcp_tool()</code> 真实走 MCP 工具注册表执行并统计 <code>mcp_calls</code>，可独立以 stdio MCP Server 接入外部 IDE/Agent。</p>
-        </div>
-        <div class="card accent">
-          <h3>多源抗脆弱与离线沙盒兜底</h3>
-          <p><code>search_web_resilient</code> 内置 DuckDuckGo HTML → DDG Lite → Wikipedia 三级检索兜底；并提供零配额 <code>Demo Sandbox</code>，确保评委现场或网络受限环境下 100% 稳定复现。</p>
-        </div>
-      </div>
-    </div>
-    <div class="footer">
-      <span>AC-BF-1054 · VeriMesh (溯源智核)</span>
-      <span>Slide 4 / 10 — Section 3: Technical Architecture</span>
-    </div>
-  </section>
-
-  <!-- SLIDE 5: Core Algorithm Innovation -->
-  <section class="slide">
-    <div class="topbar">
-      <span class="tag">Section 3 · Algorithmic Originality</span>
-      <span class="weight">Judging Weight: Tech Innovation &amp; Safety 30%</span>
-    </div>
-    <div>
-      <h2>Core Innovation: From "Smoothing RAG" to Conflict-First Auditing</h2>
-      <p class="zh-sub">核心技术创新：为什么 VeriMesh 能「把大模型幻觉转化为显式可审计冲突」？</p>
-    </div>
-    <div class="content">
-      <div class="grid-3">
-        <div class="card accent">
-          <h3>1. 正交多路反偏见规划</h3>
-          <p><strong>痛点：</strong>普通检索改写 3 条同义词，抓回来的全是同一批 SEO 营销号。<br/><strong>创新：</strong>Planner 强制生成 <code>Primary/Official</code>（直指 <code>.gov.hk</code>/<code>sfc.hk</code>）、<code>Quantitative</code>（硬数字与生效日期）与 <code>Counter-Evidence</code>（专搜口径争议与误区）三路正交查询。</p>
-        </div>
-        <div class="card accent">
-          <h3>2. 权威分级与冲突仲裁协议</h3>
-          <p><strong>痛点：</strong>单模型把 2024 旧博客和 2026 官宣混为一谈。<br/><strong>创新：</strong>MCP 工具 <code>grade_source_authority</code> 按 Tier 1（监管/法例）&gt; Tier 2（权威财经媒体）&gt; Tier 3（社区博客）定级；遇到数值或条款分歧时，严禁取平均或静默覆盖，强制输出 <code>⚠️ Conflict Detected</code> 并并排呈现双方出处。</p>
-        </div>
-        <div class="card accent">
-          <h3>3. 封闭世界约束与可执行建议</h3>
-          <p><strong>痛点：</strong>通用 AI 常凭预训练记忆编造链接或遗漏尽调下一步。<br/><strong>创新：</strong>Verifier 严格限定仅从抓回文档作答（缺失则显式标 <code>Unverified</code>），每句非平凡断言强制绑定 <code>[n]</code> 原文卡片，并专设 <code>Actionable Follow-up Recommendations</code> 对接银行风控审批。</p>
-        </div>
-      </div>
-      <table>
-        <thead>
-          <tr><th>对比维度</th><th>传统搜索引擎</th><th>通用单模型 AI 搜索 (Perplexity 类模式)</th><th>VeriMesh (溯源智核)</th></tr>
-        </thead>
-        <tbody>
-          <tr><td><strong>跨源口径冲突处理</strong></td><td>人工逐页翻看对照</td><td>倾向于平滑融合，掩盖数字分歧</td><td><span class="badge b-ok">显式标红 ⚠️ 并列举 Tier 差异成因</span></td></tr>
-          <tr><td><strong>信源权威度区分</strong></td><td>按 SEO 权重排序（中介软文常排前）</td><td>无透明权威层级标识</td><td><span class="badge b-ok">Tier 1 / 2 / 3 确定性分级标签</span></td></tr>
-          <tr><td><strong>协议开放与私有密钥</strong></td><td>无智能体接口</td><td>闭源托管、绑定厂商计费</td><td><span class="badge b-ok">MCP + Open Agentic Web 0.3 + BYOK</span></td></tr>
-        </tbody>
-      </table>
-    </div>
-    <div class="footer">
-      <span>AC-BF-1054 · VeriMesh (溯源智核)</span>
-      <span>Slide 5 / 10 — Section 3: Algorithmic Innovation</span>
-    </div>
-  </section>
-
-  <!-- SLIDE 6: Enterprise Security, Privacy & Open Protocol -->
-  <section class="slide">
-    <div class="topbar">
-      <span class="tag">Section 3 · Security, Privacy &amp; Governance</span>
-      <span class="weight">Judging Weight: Tech Innovation &amp; Safety 30%</span>
-    </div>
-    <div>
-      <h2>Security-by-Design: BYOK Isolation, SSRF Guard &amp; Open Compliance</h2>
-      <p class="zh-sub">金融级安全工程落地：浏览器端密钥隔离、SSRF 内网阻断与双协议零厂商锁定</p>
-    </div>
-    <div class="content">
-      <div class="grid-2">
-        <div class="card">
-          <h3>1. 浏览器端 BYOK 密钥隔离（零泄漏）</h3>
-          <ul>
-            <li>访客自备 API Key 与 Custom Base URL 仅保存在浏览器本地（<code>localStorage</code>），通过 <code>POST /api/verify/stream</code> 请求体透传至当次内存实例。</li>
-            <li><strong>绝不写入 URL Query、Manifest、Prompt 或 SSE 审计日志</strong>；服务端不留存访客密钥。</li>
-          </ul>
-        </div>
-        <div class="card">
-          <h3>2. MCP 抓取层 SSRF 与协议熔断防护</h3>
-          <ul>
-            <li><code>is_safe_public_url()</code> 严格校验 HTTP(S) 协议并拦截 <code>localhost</code>、<code>127.0.0.0/8</code>、<code>10.0.0.0/8</code>、<code>172.16.0.0/12</code>、<code>192.168.0.0/16</code> 与云元数据 <code>169.254.169.254</code>。</li>
-            <li>防止外部恶意指令诱导 MCP 工具探测企业内网服务。</li>
-          </ul>
-        </div>
-        <div class="card accent">
-          <h3>3. Open Agentic Web (Profile 0.3) 完整实现</h3>
-          <ul>
-            <li>公开 <code>/agent-manifest.json</code>、<code>/.well-known/agent.json</code>、<code>/verimesh.network.json</code>、<code>/links.json</code>，配置标准 <code>CORSMiddleware</code>。</li>
-            <li>采用 <code>peer_policy.mode = "closed"</code> 防止越权跨站转发私有上下文。</li>
-          </ul>
-        </div>
-        <div class="card accent">
-          <h3>4. 兼容 SCNet.AI 官方算力与国产大模型</h3>
-          <ul>
-            <li>通过 <code>openai_compatible</code> 路由适配器，填入 <code>SCNet.AI MaaS</code> / <code>DeepSeek</code> / <code>Qwen</code> 兼容端点与 Key 即可无缝切换。</li>
-            <li>支持金融机构未来零改造迁入本地私有化算力集群。</li>
-          </ul>
-        </div>
-      </div>
-    </div>
-    <div class="footer">
-      <span>AC-BF-1054 · VeriMesh (溯源智核)</span>
-      <span>Slide 6 / 10 — Section 3: Security &amp; Open Standards</span>
-    </div>
-  </section>
-
-  <!-- SLIDE 7: Product UX & Live Showcase -->
-  <section class="slide">
-    <div class="topbar">
-      <span class="tag">Section 3 · Functionality &amp; User Experience</span>
-      <span class="weight">Judging Weight: Functionality &amp; UX 25%</span>
-    </div>
-    <div>
-      <h2>Glass-Box Verification Console: Auditable in Under 60 Seconds</h2>
-      <p class="zh-sub">白盒化交互体验：实时进度追踪、点击引用高亮原文与一键合规底稿导出</p>
-    </div>
-    <div class="content">
-      <div class="split-60-40">
-        <div class="card" style="background:#080d1a; border-color:#3a528f;">
-          <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #243154; padding-bottom:6px; margin-bottom:8px;">
-            <strong style="color:#5eead4; font-size:13px;">VeriMesh Live UI (https://verimesh.onrender.com/)</strong>
-            <span class="badge b-blue">SSE Streaming</span>
-          </div>
-          <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-bottom:8px;">
-            <div style="background:#0e172e; border:1px solid #34d399; border-radius:6px; padding:5px 8px; font-size:11px;">1. Planner <span style="color:#34d399; float:right;">DONE</span></div>
-            <div style="background:#0e172e; border:1px solid #34d399; border-radius:6px; padding:5px 8px; font-size:11px;">2. Researcher (MCP) <span style="color:#34d399; float:right;">DONE</span></div>
-            <div style="background:#0e172e; border:1px solid #34d399; border-radius:6px; padding:5px 8px; font-size:11px;">3. Verifier <span style="color:#34d399; float:right;">DONE</span></div>
-          </div>
-          <div style="display:flex; gap:6px; margin-bottom:8px; flex-wrap:wrap;">
-            <span class="badge b-warn">Conflicts Flagged: 5</span>
-            <span class="badge b-ok">Sources Graded: 4</span>
-            <span class="badge b-blue">MCP Calls: 4</span>
-            <span class="badge b-blue">Export .md / .json</span>
-          </div>
-          <div style="display:grid; grid-template-columns:1.35fr 1fr; gap:8px;">
-            <div style="background:#0e172e; border:1px solid #243154; border-radius:8px; padding:8px; font-size:11px;">
-              <strong style="color:#c7d7ff;">Verification Matrix</strong>
-              <p style="margin:4px 0; color:#d6e2fb;">• Capital: HK$25M vs HK$5M <span class="badge b-warn">⚠️ Conflict</span> <span class="badge b-blue">[1][3][4]</span></p>
-              <p style="margin:4px 0; color:#d6e2fb;">• Interest: Strictly Prohibited <span class="badge b-warn">⚠️ Conflict</span> <span class="badge b-blue">[1][4]</span></p>
-              <p style="margin:4px 0; color:#d6e2fb;">• Reserves: 100% HQLA <span class="badge b-ok">✅ Consensus</span> <span class="badge b-blue">[1]</span></p>
-            </div>
-            <div style="background:#132040; border:1px solid #5b8cff; border-radius:8px; padding:8px; font-size:11px;">
-              <strong style="color:#5eead4;">[1] Tier 1 (Official)</strong>
-              <p style="margin:4px 0; color:#c8d8f8;">HKMA — Stablecoin Issuers Regime (Cap. 656): HK$25M paid-up capital &amp; 100% reserve backing...</p>
-            </div>
-          </div>
-        </div>
-        <div class="card">
-          <h3>4 大核心交互亮点</h3>
-          <ul>
-            <li><strong>白盒 SSE 进度灯：</strong>实时显示三阶段耗时、调用的 MCP 工具名及抓取源数量，消除等待焦虑。</li>
-            <li><strong>双向联动溯源：</strong>点击报告中任意 <code>[1]</code> 徽章，右侧自动平滑滚动并高亮对应原文卡与 Tier 权威徽标。</li>
-            <li><strong>一键双语预设 + 零额度沙盒：</strong>评委无需注册 Key 即可点开 4 大香港金融案例秒级体验完整链路。</li>
-            <li><strong>一键导出底稿：</strong>支持导出结构化 <code>.md</code> 报告与 <code>.json</code> 审计轨迹，直接纳入合规审批流。</li>
-          </ul>
-        </div>
-      </div>
-    </div>
-    <div class="footer">
-      <span>AC-BF-1054 · VeriMesh (溯源智核)</span>
-      <span>Slide 7 / 10 — Section 3: Product UX &amp; Demo Showcase</span>
-    </div>
-  </section>
-
-  <!-- SLIDE 8: Expected Outcomes & Quantifiable Value -->
-  <section class="slide">
-    <div class="topbar">
-      <span class="tag">Section 4 · Expected Outcomes &amp; Value</span>
-      <span class="weight">Judging Weight: Business Value &amp; Social Impact 20%</span>
-    </div>
-    <div>
-      <h2>Expected Impact: Faster Due Diligence &amp; Verified Engineering Quality</h2>
-      <p class="zh-sub">预期成效与可核验工程基准：降本提效、风险拦截与香港国际金融中心社会价值</p>
-    </div>
-    <div class="content">
-      <div class="grid-3">
-        <div class="card accent">
-          <div class="kpi">~80% 目标提效</div>
-          <h3>合规初筛时间大幅压缩</h3>
-          <p>将传统人工交叉检索与口径核对（通常 45–90 分钟）压缩至 <strong>1 分钟内</strong>生成含 Tier 分级与引用底稿的初筛报告（基于 Demo 工作流与常规人工基线估算）。</p>
-        </div>
-        <div class="card accent">
-          <div class="kpi">6 / 6 通过</div>
-          <h3>自动化工程与安全验证</h3>
-          <p>覆盖 CORS 发现、Profile 0.3 清单、MCP <code>grade_source_authority</code> 调用、SSRF 私网拦截、同步与 POST SSE 流式输出，全套单元测试 <code>1.04s</code> 通过。</p>
-        </div>
-        <div class="card accent">
-          <div class="kpi">100% 溯源</div>
-          <h3>严控无出处幻觉</h3>
-          <p>每项结论必须绑定抓回的 <code>[n]</code> 来源卡与 Tier 等级，未能检索到足够证据的主张显式标记为待核实，降低合规误判与监管处罚风险。</p>
-        </div>
-      </div>
-      <div class="card">
-        <h3>Social &amp; Ecosystem Impact for Hong Kong &amp; GBA / 香港与大湾区社会价值</h3>
-        <ul>
-          <li><strong>降低跨境监管信息不对称：</strong>帮助中小企业、Web3 创新团队与大湾区跨境投资者准确理解香港新政（Cap. 656、New CIES、WMC 2.0），减少因轻信过时自媒体带来的合规与经济损失。</li>
-          <li><strong>推动「Know Your Agent (KYA)」可信金融 AI 生态：</strong>以开源 MCP + Open Agentic Web 标准输出可审计证据链，直接契合香港数码港建设负责任金融智能体生态的战略方向。</li>
-        </ul>
-      </div>
-    </div>
-    <div class="footer">
-      <span>AC-BF-1054 · VeriMesh (溯源智核)</span>
-      <span>Slide 8 / 10 — Section 4: Quantifiable Outcomes &amp; Impact</span>
-    </div>
-  </section>
-
-  <!-- SLIDE 9: Commercialisation Roadmap & Past Project Experience -->
-  <section class="slide">
-    <div class="topbar">
-      <span class="tag">Section 4 · Commercialisation &amp; Team Track Record</span>
-      <span class="weight">Judging Weight: Business Value &amp; Social Impact 20%</span>
-    </div>
-    <div>
-      <h2>Commercialisation Path &amp; Proven Engineering Track Record</h2>
-      <p class="zh-sub">三阶段商业化落地路线图（SaaS → 私有化部署 → 开放核验网络）与团队过往 AI 实战履历</p>
-    </div>
-    <div class="content">
-      <div class="grid-3">
-        <div class="card">
-          <h3>Phase 1 (0–3M) · 赛后孵化试点</h3>
-          <p>依托数码港孵化网络与大湾区券商/家族办公室开展试点；以开源 MCP Skill 引流，推出 <strong>VeriMesh Cloud SaaS</strong>（按席位 / 核验次数订阅）。</p>
-        </div>
-        <div class="card">
-          <h3>Phase 2 (3–9M) · 机构私有部署</h3>
-          <p>面向银行、律所与持牌 VA 平台交付 <strong>Enterprise VPC 私有版</strong>，打通机构内网研报库 + 公网监管源双路核验，适配私有算力。</p>
-        </div>
-        <div class="card accent">
-          <h3>Phase 3 (9–18M) · 开放核验节点</h3>
-          <p>面向企业多智能体平台提供按次计费的 <strong>A2A Fact-Verification API</strong>，成为 Open Agentic Web 上的可信事实验证基础设施。</p>
-        </div>
-      </div>
-      <div class="card">
-        <h3>Past Project Experience / 团队过往 AI 与全栈工程交付履历</h3>
-        <ul>
-          <li><strong>FearlessDesk C9（Cloud9 x JetBrains 2026 黑客松参赛作品）：</strong>独立开发全栈电竞实时博弈推演与多维归因系统，处理 1,697 场官方赛事遥测数据，含三语界面与反事实模拟引擎（开源仓库：<code>github.com/ruiouo/c9-fearless-draft-coach</code>）。</li>
-          <li><strong>端侧轻量化多模态急救模型微调（<code>ruio-求生版</code>）：</strong>完成基于 Qwen 架构的红线数据集构建、LoRA 蒸馏微调与端侧 GGUF 量化全流程，具备垂直领域防幻觉红线评测经验。</li>
-          <li><strong>桌面端实用软件工程闭环：</strong>独立完成从底层系统模块开发到打包分发上线的完整工程交付，具备极强的快速原型迭代与生产上线能力。</li>
-        </ul>
-      </div>
-    </div>
-    <div class="footer">
-      <span>AC-BF-1054 · VeriMesh (溯源智核)</span>
-      <span>Slide 9 / 10 — Section 4: Commercialisation &amp; Track Record</span>
-    </div>
-  </section>
-
-  <!-- SLIDE 10: Originality & Resource Disclosure -->
-  <section class="slide">
-    <div class="topbar">
-      <span class="tag">Supporting Disclosure · Originality &amp; Compliance</span>
-      <span>Participant Ref: <strong>AC-BF-1054</strong></span>
-    </div>
-    <div>
-      <h2>Originality, Resource Disclosure &amp; Data Compliance Statement</h2>
-      <p class="zh-sub">原创性承诺、赛前既有与赛事期间新增成果区分、以及模型/工具/数据合规披露</p>
-    </div>
-    <div class="content">
-      <table>
-        <thead>
-          <tr><th style="width:24%;">披露类别</th><th style="width:76%;">具体说明 (Originality &amp; Resource Disclosure)</th></tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td><strong>Core Models &amp; APIs<br/>模型与推理接口</strong></td>
-            <td>系统采用模型无关路由设计，支持 DeepSeek API、Google Gemini API 及 OpenAI-Compatible（如 SCNet.AI MaaS / Mozilla Otari / OpenRouter）。所有用户密钥通过浏览器 BYOK 机制透传，仓库不含任何硬编码密钥；内置 Demo 沙盒仅用于零额度流程演示。</td>
-          </tr>
-          <tr>
-            <td><strong>Frameworks &amp; OSS<br/>开源框架与工具</strong></td>
-            <td>Python 3、FastAPI、Uvicorn、MCP Python SDK (<code>mcp&gt;=2.0</code>)、HTTPX、BeautifulSoup4、DuckDuckGo/Wikipedia 公开检索接口；严格遵守各自 MIT / Apache-2.0 开源许可协议。</td>
-          </tr>
-          <tr>
-            <td><strong>Data &amp; Privacy<br/>数据来源与合规</strong></td>
-            <td>预设及检索示例均引用 HKMA、SFC、InvestHK、香港特区政府新闻公报 (<code>info.gov.hk</code>) 等<strong>公开可访问官方网页</strong>；不抓取付费版权研报库，不收集或存储任何个人敏感信息 (PII)，遵循香港《个人资料（私隐）条例》(PDPO)。</td>
-          </tr>
-          <tr>
-            <td><strong>Pre-existing vs. New<br/>赛前基础 vs 赛事原创</strong></td>
-            <td><strong>赛前基础：</strong>个人早期探索性单机网页抓取脚手架 (<code>openweb-research-agent</code> 基础原型)。<br/><strong>赛事期间新增核心成果 (VeriMesh AC-BF-1054)：</strong>三阶段对抗式冲突核验引擎、<code>MCPServer</code> 工具桥接与 SSRF 防护、香港金融 Tier 1–3 分级与 4 大真实监管冲突基准、Open Agentic Web Profile 0.3 全套端点与 BYOK 前端工作台、Render 云端公网部署与自动化测试套件。</td>
-          </tr>
-        </tbody>
-      </table>
-      <div class="card accent">
-        <h3>Originality Declaration / 原创性声明</h3>
-        <p>本团队（<strong>AC-BF-1054 / VeriMesh</strong>）承诺上述核心架构、代码实现与提案内容均为独立原创开发，不存在抄袭或侵犯第三方知识产权行为，完整源码已开源于 <code>https://github.com/ruiouo/verimesh</code> 供评审委员会核查。</p>
-      </div>
-    </div>
-    <div class="footer">
-      <span>AC-BF-1054 · VeriMesh (溯源智核) · https://verimesh.onrender.com/</span>
-      <span>Slide 10 / 10 — Originality &amp; Resource Disclosure</span>
-    </div>
-  </section>
-
-</body>
-</html>
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>AC-BF-1054 | VeriMesh 溯源智核</title>
+<style>
+@page { size: 1280px 720px; margin: 0 }
+* { box-sizing:border-box }
+body { margin:0; background:#d6dfe5; color:#102c44; font:19px/1.45 "Segoe UI","Microsoft YaHei",sans-serif }
+.slide { width:1280px; height:720px; margin:24px auto; padding:36px 60px;
+  background:#f7faf9; display:flex; flex-direction:column; border-top:9px solid #08796f }
+header,footer { display:flex; justify-content:space-between; font-size:16px; font-weight:600; letter-spacing:.6px; color:#396078 }
+header { color:#067368 }
+h1,h2 { font-size:46px; line-height:1.15; margin:24px 0 8px; letter-spacing:-1px }
+h1 { font-size:60px }
+main { display:grid; grid-template-columns:repeat(3,1fr); gap:18px; margin:auto 0 }
+.four { grid-template-columns:1fr 1fr; gap:12px }
+article { background:white; padding:22px; border:1px solid #c6d9da; border-top:4px solid #16867e }
+.four article { padding:12px 20px; font-size:18px }
+h3 { margin:0 0 8px; color:#006c62; font-size:23px }
+[lang=zh] { display:block; color:#425d72; margin-top:5px; font-size:.93em }
+aside { background:#11344d; color:white; padding:15px 22px; font-weight:600 }
+aside [lang=zh] { color:#bcebe3; font-weight:400 }
+footer { margin-top:18px; font-size:15px }
+a { color:#07579b }
+@media print {
+  body { background:white; print-color-adjust:exact; -webkit-print-color-adjust:exact }
+  .slide { margin:0; break-inside:avoid; break-after:page }
+  .slide:last-child { break-after:auto }
+}
+</style></head><body>
+<section class="slide">
+  <header><span>VERIMESH　/　溯源智核</span><span>Project overview</span></header>
+  <h1>VeriMesh · 溯源智核</h1>
+  <div>Cross-border financial verification for Hong Kong and the Greater Bay Area<span lang="zh">香港与大湾区跨境金融核验</span></div>
+  <main class="four">
+    <article><h3>Challenge entry · 参赛信息</h3>Hong Kong AI Agents Challenge 2026 · Finance &amp; Business · Scenario 1<span lang="zh">智赋香江 · 金融与商业赛道 · 场景一 信息研判与快速决策</span></article>
+    <article><h3>Team · 团队</h3>Guo Rui (ruiouo) leads architecture, agent orchestration and full-stack delivery.<span lang="zh">Guo Rui负责系统架构、智能体编排、前后端开发与部署。</span></article>
+    <article><h3>Live demo · 在线演示</h3><a href="https://verimesh.onrender.com/">https://verimesh.onrender.com/</a><span lang="zh">免密钥回放或自备密钥实时核验</span></article>
+    <article><h3>GitHub · 开源仓库</h3><a href="https://github.com/ruiouo/verimesh">https://github.com/ruiouo/verimesh</a><span lang="zh">查阅源码与 14 项自动化测试</span></article>
+  </main>
+  <aside>Compare conflicting claims side by side and trace each figure to its source.<span lang="zh">并列展示冲突说法，让审核人员逐项追溯数字出处。</span></aside>
+  <footer><span>AC-BF-1054　·　Hong Kong AI Agents Challenge 2026</span><span>Slide 1 / 10</span></footer>
+</section>
+<section class="slide">
+  <header><span>VERIMESH　/　溯源智核</span><span>Scenario fit · 25%</span></header>
+  <h2>When two limits look like one</h2>
+  <div>A family office asks how much residential property counts toward New CIES.<span lang="zh">一间家族办公室需要核实住宅投资可计入新资本投资者入境计划的金额。</span></div>
+  <main class="three">
+    <article><h3>HK$15M</h3>An adviser cites the overall property cap. Does it apply to a single home?<span lang="zh">顾问引用了 1,500 万港元的房产总上限。单套住宅也适用吗？</span></article>
+    <article><h3>HK$10M</h3>The residential sublimit in the replay changes the answer.<span lang="zh">回放案例中的住宅子上限为 1,000 万港元，适用范围更窄。</span></article>
+    <article><h3>HK$5M</h3>Using the broader cap could overstate the qualifying amount by this much.<span lang="zh">误用总上限可能多计 500 万港元，影响客户的资产配置。</span></article>
+  </main>
+  <aside>Bank analysts and advisers need the rule, its effective date and its scope before sign-off.<span lang="zh">银行研究员和财富顾问在审批前需核对条文、生效日期及适用范围。</span></aside>
+  <footer><span>AC-BF-1054　·　Hong Kong AI Agents Challenge 2026</span><span>Slide 2 / 10</span></footer>
+</section>
+<section class="slide">
+  <header><span>VERIMESH　/　溯源智核</span><span>Scenario fit · 25%</span></header>
+  <h2>Three Hong Kong policy checks</h2>
+  <div>Four zero-quota presets cover three topics. The stablecoin case has EN and ZH versions.<span lang="zh">四个免额度预设覆盖三类政策，其中稳定币案例提供中英文版本。</span></div>
+  <main class="three">
+    <article><h3>01   Stablecoins · 稳定币</h3>Compare the HKMA issuer capital requirement under Cap. 656 with the SFC platform rule.<span lang="zh">对照《稳定币条例》发行人要求与证监会平台规则，辨别 2,500 万与 500 万港元的不同适用对象。</span></article>
+    <article><h3>02   New CIES · 新资本投资</h3>Check the 2025–2026 property limits and the asset assessment period separately.<span lang="zh">分开核对房产总额、住宅子上限和净资产审查期，识别沿用旧规的宣传材料。</span></article>
+    <article><h3>03   WMC 2.0 · 理财通</h3>Check how the RMB 3M quota splits when both bank and broker channels are active.<span lang="zh">银行与券商双通道并用时，各分配 150 万元人民币，按净汇出核算。</span></article>
+  </main>
+  <aside>Replay a case → inspect the conflict → open the cited rule → export the review.<span lang="zh">回放案例 → 查看冲突 → 打开引用条文 → 导出底稿。实际决策前请复核最新官方文件。</span></aside>
+  <footer><span>AC-BF-1054　·　Hong Kong AI Agents Challenge 2026</span><span>Slide 3 / 10</span></footer>
+</section>
+<section class="slide">
+  <header><span>VERIMESH　/　溯源智核</span><span>Technology &amp; safety · 30%</span></header>
+  <h2>From a claim to a cited report</h2>
+  <div>FastAPI supports synchronous research and live progress over server-sent events.<span lang="zh">同步核验 POST /api/research　实时进度 POST /api/verify/stream</span></div>
+  <main class="three">
+    <article><h3>01   Planner · 规划</h3>Split the claim into two or three searches for official wording, figures and counterexamples.<span lang="zh">从官方条文、数字与反证角度规划两至三路查询。</span></article>
+    <article><h3>02   MCP Researcher · 检索</h3>Run web_search, fetch_webpage and grade_source_authority via MCP.<span lang="zh">通过 MCP 工具搜索、抓取网页并评定信源等级。</span></article>
+    <article><h3>03   Verifier · 核验</h3>Compare the evidence, cite sources and identify open questions for review.<span lang="zh">对照证据，列出共识与冲突，附上引用及待查事项。</span></article>
+  </main>
+  <aside>DDG HTML/Lite → Bing RSS → Google News RSS (HK) → Wikipedia<span lang="zh">检索渠道示意。DuckDuckGo HTML 首轮检索后，备用渠道可并发查询，结果交错合并。</span></aside>
+  <footer><span>AC-BF-1054　·　Hong Kong AI Agents Challenge 2026</span><span>Slide 4 / 10</span></footer>
+</section>
+<section class="slide">
+  <header><span>VERIMESH　/　溯源智核</span><span>Technology &amp; safety · 30%</span></header>
+  <h2>What counts as evidence?</h2>
+  <div>Authority, access to full text and agreement are separate checks.<span lang="zh">分别判断来源权威性、正文可用性和说法是否一致。</span></div>
+  <main class="three">
+    <article><h3>Source tier · 信源分级</h3>Tier 1 covers official sources, Tier 2 includes recognised media and Tier 3 provides wider context.<span lang="zh">优先核对一级监管原文，参考二级财经媒体及三级其他来源。</span></article>
+    <article><h3>Text access · 正文获取</h3>[Search snippet only] marks a search excerpt when the full page cannot be retrieved.<span lang="zh">无法抓取正文时，明确标记搜索摘要，提醒审核人员回查原文。</span></article>
+    <article><h3>Conflict · 冲突判定</h3>Show competing figures with their citations. Check whether they refer to different licences or dates.<span lang="zh">并列数字及各自出处，检查牌照类别或生效日期是否不同。</span></article>
+  </main>
+  <aside>Closed-world grounding limits the answer to retrieved evidence. Unsupported claims stay unverified.<span lang="zh">封闭世界核验只依据已取得的证据作答，缺乏依据的说法保留为待核实。</span></aside>
+  <footer><span>AC-BF-1054　·　Hong Kong AI Agents Challenge 2026</span><span>Slide 5 / 10</span></footer>
+</section>
+<section class="slide">
+  <header><span>VERIMESH　/　溯源智核</span><span>Technology &amp; safety · 30%</span></header>
+  <h2>Open Agentic Web Profile 0.3</h2>
+  <div>External agents can discover VeriMesh and invoke it with a query or topic.<span lang="zh">外部智能体可发现服务并提交核验命题。默认关闭对等转发，公开发现接口支持跨域访问。</span></div>
+  <main class="four">
+    <article><h3>Discovery · 服务发现</h3>GET /agent-manifest.json<br>GET /.well-known/agent.json<span lang="zh">两条路径返回相同的智能体清单。</span></article>
+    <article><h3>Network · 网络与技能</h3>GET /verimesh.network.json<br>GET /links.json　 GET /SKILL.md<span lang="zh">查看网络结构、对等链接和技能说明。</span></article>
+    <article><h3>A2A invocation · 标准调用</h3>POST /api/v1/agent/invoke<span lang="zh">默认 JSON 含 tier_summary、来源与报告。选择 Markdown 时仅返回报告正文。</span></article>
+    <article><h3>Replay · 案例回放</h3>GET /api/demo-cases<br>GET /api/demo-cases/{case_id}<span lang="zh">先列出预设，再按编号获取完整案例。</span></article>
+  </main>
+  <aside>Choose JSON for tier_summary and sources, or Markdown for the report alone.<span lang="zh">默认使用 demo 回放。实时抓取会检查网址协议并阻止访问私有网络。</span></aside>
+  <footer><span>AC-BF-1054　·　Hong Kong AI Agents Challenge 2026</span><span>Slide 6 / 10</span></footer>
+</section>
+<section class="slide">
+  <header><span>VERIMESH　/　溯源智核</span><span>Product experience · 25%</span></header>
+  <h2>Review a claim in the browser</h2>
+  <div>EN / 简中 / 繁中 (HK)   ·   Switch the interface language from the console.<span lang="zh">在工作台随时切换英文、简体中文或香港繁体中文。</span></div>
+  <main class="three">
+    <article><h3>01   Connect · 选择模式</h3>Start a key-free replay or select a live provider. The BYOK panel expands automatically.<span lang="zh">选择实时模型后自动展开自备密钥面板。浏览器本地保存设置，密钥通过 POST 请求体发送。</span></article>
+    <article><h3>02   Inspect · 审阅证据</h3>Follow the three stages live. Tier 1–3 badges show source counts by authority.<span lang="zh">实时跟踪三阶段进度，通过 Tier 1、Tier 2、Tier 3 徽章查看各级信源数量。</span></article>
+    <article><h3>03   Trace · 追溯引用</h3>Select [1] in the report to highlight its source card and inspect the supporting text.<span lang="zh">点击报告中的 [1]，定位并高亮对应来源卡片，核对支持该结论的文本。</span></article>
+  </main>
+  <aside>Export the Markdown report and JSON audit trail for a second reviewer.<span lang="zh">导出 Markdown 报告与 JSON 核验记录，交由另一位审核人员复查。</span></aside>
+  <footer><span>AC-BF-1054　·　Hong Kong AI Agents Challenge 2026</span><span>Slide 7 / 10</span></footer>
+</section>
+<section class="slide">
+  <header><span>VERIMESH　/　溯源智核</span><span>Outcomes &amp; impact · 20%</span></header>
+  <h2>What the team verified</h2>
+  <div>Automated regression coverage and live DeepSeek end-to-end checks<span lang="zh">自动化回归测试与 DeepSeek 实时端到端核验分别记录</span></div>
+  <main class="three">
+    <article><h3>14/14   unittest</h3>All automated tests passed across discovery, CORS, A2A, replay, MCP, URL checks, search and SSE.<span lang="zh">自动化测试全部通过，覆盖服务发现、跨域调用、回放、工具执行、网址校验、检索与流式输出。</span></article>
+    <article><h3>DeepSeek · Grounding</h3>Unverified / Insufficient Evidence<span lang="zh">实时测试确认，在检索证据不足时，系统明确报告未核实或证据不足。</span></article>
+    <article><h3>DeepSeek · HK policy</h3>Live Hong Kong policy verification completed end to end, from retrieval to cited output.<span lang="zh">已完成香港政策实时核验，从在线检索到生成带引用的报告。</span></article>
+  </main>
+  <aside>Pilot measure · Track review time and how often analysts can confirm a claim from its citation.<span lang="zh">试点拟记录复核耗时及审核人员通过引用确认说法的比例。</span></aside>
+  <footer><span>AC-BF-1054　·　Hong Kong AI Agents Challenge 2026</span><span>Slide 8 / 10</span></footer>
+</section>
+<section class="slide">
+  <header><span>VERIMESH　/　溯源智核</span><span>Commercialisation · 20%</span></header>
+  <h2>A rollout plan for financial teams</h2>
+  <div>Proposed milestones for advisers, institutions and agent platforms<span lang="zh">面向顾问、机构与智能体平台的商业化计划</span></div>
+  <main class="three">
+    <article><h3>0–3 months · 试点</h3>Pilot hosted reviews with brokers and family offices. Test per-seat pricing.<span lang="zh">与券商及家族办公室试用云端核验，评估按席位收费。</span></article>
+    <article><h3>3–9 months · 私有部署</h3>Offer private deployments that compare internal research with public rules.<span lang="zh">为银行与律所规划私有化部署，对照内部研报和公开监管条文。</span></article>
+    <article><h3>9–18 months · API</h3>Offer metered A2A verification for enterprise agent workflows.<span lang="zh">面向企业智能体平台提供按调用量计费的核验服务。</span></article>
+  </main>
+  <aside>Prior work · FearlessDesk C9 analysed 1,697 matches. A separate project adapted Qwen for on-device use.<span lang="zh">过往项目涵盖 1,697 场赛事数据分析、三语界面及 Qwen 端侧微调与量化。</span></aside>
+  <footer><span>AC-BF-1054　·　Hong Kong AI Agents Challenge 2026</span><span>Slide 9 / 10</span></footer>
+</section>
+<section class="slide">
+  <header><span>VERIMESH　/　溯源智核</span><span>Originality &amp; disclosure</span></header>
+  <h2>What the team built and reused</h2>
+  <div>Project scope, third-party resources and public data<span lang="zh">项目原创范围、第三方资源与公开数据披露</span></div>
+  <main class="four">
+    <article><h3>Earlier work · 赛前基础</h3>openweb-research-agent provided local retrieval.<span lang="zh">赛前原型提供单机网页抓取基础。</span></article>
+    <article><h3>Challenge work · 赛事新增</h3>Three-stage audit, MCP, HK replays, Profile 0.3 and BYOK.<span lang="zh">团队开发核验与回放功能，完成 Render 部署及测试。</span></article>
+    <article><h3>Models &amp; tools · 模型与工具</h3>DeepSeek, Gemini and OpenAI-compatible services support live runs.<span lang="zh">采用 Python、FastAPI、Uvicorn、MCP SDK、HTTPX 与 BeautifulSoup4。</span></article>
+    <article><h3>Public sources · 公开资料</h3>HKMA, SFC, InvestHK and government releases.<span lang="zh">引用公开监管资料，请勿提交客户敏感信息。</span></article>
+  </main>
+  <aside>Originality declaration · The team developed the competition features listed above. Source is open for review.<span lang="zh">原创声明 · 上述赛事新增功能由团队独立开发，源码公开供评审核查。</span></aside>
+  <footer><span>AC-BF-1054　·　Hong Kong AI Agents Challenge 2026</span><span>Slide 10 / 10</span></footer>
+</section>
+</body></html>

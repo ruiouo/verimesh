@@ -11,11 +11,11 @@ pinned: false
 # VeriMesh (溯源智核) — Multi-Source Verification & Conflict-Auditing Agent
 
 **Participant Reference:** `AC-BF-1054` (Hong Kong AI Agents Challenge 2026 — Finance & Business Track)  
-**Dual-Track Standard:** Open Agentic Web (Profile 0.3) + Model Context Protocol (`MCPServer` / `mcp>=2.0`)
+**Dual-Track Standard:** Open Agentic Web (Profile 0.3) + Model Context Protocol (`MCPServer` / `mcp>=1.1.0`)
 
 ## Architecture (`Planner → MCP Researcher → Verifier`)
 1. **Planner Agent** (`src/agent/orchestrator.py`): Decomposes financial/regulatory claims into 2–3 orthogonal verification queries (Primary/Official, Quantitative/Latest, Counter-Evidence).
-2. **Web Researcher Agent (MCP)** (`src/mcp_server.py`, `src/skills/web_research.py`): Executes `web_search`, `fetch_webpage`, and `grade_source_authority` directly through the MCP tool layer (`MCPServer.call_tool`), with DuckDuckGo HTML/Lite/Wikipedia fallbacks.
+2. **Web Researcher Agent (MCP)** (`src/mcp_server.py`, `src/skills/web_research.py`): Executes `web_search`, `fetch_webpage`, and `grade_source_authority` directly through the MCP tool layer (`MCPServer.call_tool`), with DuckDuckGo HTML/Lite, Bing RSS, Google News RSS (HK), Wikipedia fallbacks, and `[Search snippet only]` evidence preservation.
 3. **Verifier & Synthesizer Agent**: Enforces closed-world grounding, grades Tier 1/2/3 credibility, flags factual discrepancies (`⚠️ Conflict Detected`), and emits cited Markdown with actionable follow-up recommendations.
 
 ## Open Agentic Web & BYOK Support
