@@ -19,8 +19,10 @@ pinned: false
 3. **Verifier & Synthesizer Agent**: Enforces closed-world grounding, grades Tier 1/2/3 credibility, flags factual discrepancies (`⚠️ Conflict Detected`), and emits cited Markdown with actionable follow-up recommendations.
 
 ## Open Agentic Web & BYOK Support
-- **Discovery Manifests:** `GET /agent-manifest.json` and `GET /.well-known/agent.json` (CORS enabled).
-- **BYOK LLM Routing:** Supports `demo` (zero-quota curated replay), `deepseek`, `gemini`, and `openai_compatible` (compatible with SCNet.AI MaaS, OpenRouter, etc.) via `.env` or per-request `POST /api/verify/stream` / `POST /api/research`.
+- **Live Demo (Render):** `https://verimesh.onrender.com/`
+- **Discovery Manifests:** `GET /agent-manifest.json`, `GET /.well-known/agent.json`, `GET /verimesh.network.json`, `GET /links.json`, and `GET /SKILL.md` (CORS enabled).
+- **A2A Standardized Invocation:** `POST /api/v1/agent/invoke` (JSON or Markdown output with `tier_summary`), `GET /api/demo-cases`, and `GET /api/demo-cases/{case_id}`.
+- **BYOK LLM Routing & Multilingual UI:** Supports `demo` (zero-quota curated replay), `deepseek`, `gemini`, and `openai_compatible` (compatible with SCNet.AI MaaS, OpenRouter, Mozilla Otari, etc.) via `.env` or browser `localStorage` BYOK, with instant **EN / 简中 / 繁中 (HK)** UI switching and Tier 1–3 breakdown badges.
 
 ## Quick Start
 ```powershell

@@ -34,6 +34,7 @@ TIER_1_DOMAINS = (
     "europa.eu",
     "arxiv.org",
     "cyberport.hk",
+    "mpfa.org.hk",
 )
 
 TIER_2_DOMAINS = (
@@ -236,27 +237,61 @@ async def _search_ddg_lite(query: str, max_results: int = 5) -> list[SearchResul
     return results
 
 
-async def _search_wikipedia(query: str, max_results: int = 3) -> list[SearchResult]:
+async def _search_bing_rss(query: str, max_results: int = 5) -> list[SearchResult]:
+    """Search Bing RSS feed for direct web URLs without JS challenges."""
     results: list[SearchResult] = []
     try:
-        api_url = (
-            "https://en.wikipedia.org/w/api.php"
-            f"?action=opensearch&search={quote_plus(query)}&limit={max_results}&format=json"
-        )
-        async with httpx.AsyncClient(headers=DEFAULT_HEADERS, timeout=10.0) as client:
-            resp = await client.get(api_url)
-            resp.raise_for_status()
-            payload = resp.json()
-            titles = payload[1] if len(payload) > 1 else []
-            snippets = payload[2] if len(payload) > 2 else []
-            urls = payload[3] if len(payload) > 3 else []
-            for idx, url in enumerate(urls):
-                if isinstance(url, str) and url.startswith("http"):
+        has_cjk = any("\u4e00" <= ch <= "\u9fff" for ch in query)
+        mkt = "zh-HK" if has_cjk else "en-HK"
+        url = f"https://www.bing.com/search?q={quote_plus(query)}&format=rss&mkt={mkt}"
+        async with httpx.AsyncClient(
+            headers=DEFAULT_HEADERS, follow_redirects=True, timeout=12.0
+        ) as client:
+            resp = await client.get(url)
+            if resp.status_code != 200:
+                return results
+            import xml.etree.ElementTree as ET
+            root = ET.fromstring(resp.text)
+            for item in root.findall(".//item")[:max_results]:
+                link = (item.findtext("link") or "").strip()
+                title = (item.findtext("title") or "").strip()
+                desc = (item.findtext("description") or "").strip()
+                if link.startswith("http"):
+                    results.append(SearchResult(title=title or link, url=link, snippet=desc))
+    except Exception:
+        return results
+    return results
+
+
+async def _search_google_news_rss(query: str, max_results: int = 5) -> list[SearchResult]:
+    """Search Google News RSS (HK-localized) when general web engines block bots."""
+    results: list[SearchResult] = []
+    try:
+        has_cjk = any("\u4e00" <= ch <= "\u9fff" for ch in query)
+        hl, ceid = ("zh-HK", "HK:zh-Hant") if has_cjk else ("en-HK", "HK:en")
+        url = f"https://news.google.com/rss/search?q={quote_plus(query)}&hl={hl}&gl=HK&ceid={ceid}"
+        async with httpx.AsyncClient(
+            headers=DEFAULT_HEADERS, follow_redirects=True, timeout=12.0
+        ) as client:
+            resp = await client.get(url)
+            if resp.status_code != 200:
+                return results
+            soup = BeautifulSoup(resp.text, "html.parser")
+            for item in soup.find_all("item")[:max_results]:
+                title = item.title.get_text(strip=True) if item.title else ""
+                link_tag = item.find("link")
+                raw_link = ""
+                if link_tag:
+                    raw_link = (link_tag.get_text(strip=True) or str(link_tag.next_sibling or "")).strip()
+                src_tag = item.find("source")
+                src_url = str(src_tag.get("url", "")).strip() if src_tag else ""
+                target_url = raw_link if raw_link.startswith("http") else src_url
+                if target_url.startswith("http"):
                     results.append(
                         SearchResult(
-                            title=str(titles[idx]) if idx < len(titles) else url,
-                            url=url,
-                            snippet=str(snippets[idx]) if idx < len(snippets) else "",
+                            title=title or target_url,
+                            url=target_url,
+                            snippet=f"Source: {src_url or target_url} — {title}",
                         )
                     )
     except Exception:
@@ -264,12 +299,42 @@ async def _search_wikipedia(query: str, max_results: int = 3) -> list[SearchResu
     return results
 
 
+async def _search_wikipedia(query: str, max_results: int = 3) -> list[SearchResult]:
+    results: list[SearchResult] = []
+    try:
+        has_cjk = any("\u4e00" <= ch <= "\u9fff" for ch in query)
+        lang = "zh" if has_cjk else "en"
+        api_url = (
+            f"https://{lang}.wikipedia.org/w/api.php"
+            f"?action=query&list=search&srsearch={quote_plus(query)}&srlimit={max_results}&format=json"
+        )
+        wiki_headers = {"User-Agent": "VeriMesh/0.3 (https://verimesh.onrender.com)"}
+        async with httpx.AsyncClient(headers=wiki_headers, timeout=10.0) as client:
+            resp = await client.get(api_url)
+            resp.raise_for_status()
+            items = resp.json().get("query", {}).get("search", [])
+            for item in items:
+                title = str(item.get("title", "")).strip()
+                if not title:
+                    continue
+                snippet = BeautifulSoup(str(item.get("snippet", "")), "html.parser").get_text(" ", strip=True)
+                page_url = f"https://{lang}.wikipedia.org/wiki/{quote_plus(title.replace(' ', '_'))}"
+                results.append(SearchResult(title=title, url=page_url, snippet=snippet))
+    except Exception:
+        return results
+    return results
+
+
 async def search_web_resilient(query: str, max_results: int = 5) -> list[SearchResult]:
-    """Search with primary DuckDuckGo HTML, then Lite and Wikipedia fallbacks."""
-    hits = await search_web_ddg(query, max_results=max_results)
-    if hits:
-        return hits
-    hits = await _search_ddg_lite(query, max_results=max_results)
-    if hits:
-        return hits
-    return await _search_wikipedia(query, max_results=min(max_results, 3))
+    """Search with DDG HTML/Lite, Bing RSS, Google News RSS, and Wikipedia fallbacks."""
+    for searcher in (
+        search_web_ddg,
+        _search_ddg_lite,
+        _search_bing_rss,
+        _search_google_news_rss,
+        _search_wikipedia,
+    ):
+        hits = await searcher(query, max_results=max_results)
+        if hits:
+            return hits
+    return []

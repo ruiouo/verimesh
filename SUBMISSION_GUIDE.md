@@ -4,6 +4,9 @@
 
 ---
 
+- **已部署公网地址**：`https://verimesh.onrender.com/`
+- **GitHub 开源仓库**：`https://github.com/ruiouo/verimesh`
+
 ## 一、 可直接报名的比赛网址与截止时间
 
 1. **「智赋香江」AI 智能体应用大赛（Hong Kong AI Agents Challenge）**
@@ -14,7 +17,7 @@
 
 2. **Devpost：Open Agentic Web Challenge**
    - **官方搜索/活动页**：https://devpost.com/hackathons （站内搜索 `Open Agentic Web Challenge` 直达）
-   - **合规端点**：本项目已在 FastAPI 挂载 `GET /agent-manifest.json`，声明了 3 个 Agent 能力与 MCP 工具清单。
+   - **合规端点**：本项目已在 FastAPI 挂载 `GET /agent-manifest.json`、`GET /.well-known/agent.json`、`GET /verimesh.network.json`、`GET /links.json`、`GET /SKILL.md` 与外部智能体调用端点 `POST /api/v1/agent/invoke`。
    - **提交截止**：**2027 年 1 月 11 日 16:00 UTC**
    - **提交要点**：公开可访问网页 + 项目介绍 + 截图 + **2 分钟以内**开发者讲解演示视频（上传至 YouTube，勿用侵权背景音乐）。
 
@@ -26,7 +29,7 @@
 ## 二、 本地启动与测试命令
 
 ```powershell
-cd C:\Users\Acer\.gemini\antigravity\scratch\openweb-research-agent
+cd E:\03_Projects\VeriMesh
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
