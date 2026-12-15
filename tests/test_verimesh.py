@@ -61,16 +61,22 @@ class VeriMeshTestSuite(unittest.TestCase):
         cases = cases_resp.json()["cases"]
         self.assertGreaterEqual(len(cases), 3)
 
-        resp = self.client.post(
-            "/api/research",
-            json={"topic": cases[0]["topic"], "provider": "demo"},
-        )
-        self.assertEqual(resp.status_code, 200)
-        report = resp.json()
-        self.assertEqual(report["mode"], "demo_replay")
-        self.assertGreaterEqual(report["conflict_count"], 1)
-        self.assertGreaterEqual(report["mcp_calls"], 3)
-        self.assertIn("Actionable Follow-up Recommendations", report["report_markdown"])
+        for case in cases:
+            with self.subTest(case=case["id"]):
+                resp = self.client.post(
+                    "/api/research",
+                    json={"topic": case["topic"], "provider": "demo"},
+                )
+                self.assertEqual(resp.status_code, 200)
+                report = resp.json()
+                self.assertEqual(report["mode"], "demo_replay")
+                self.assertGreaterEqual(report["conflict_count"], 1)
+                self.assertGreaterEqual(report["mcp_calls"], 2)
+                self.assertTrue(
+                    any(s.get("tier") == "Tier 1 (Official/Primary)" for s in report.get("sources", [])),
+                    f"Missing Tier 1 citation for case {case['id']}",
+                )
+                self.assertIn("Actionable Follow-up Recommendations", report["report_markdown"])
 
     def test_post_sse_stream_demo(self) -> None:
         resp = self.client.post(

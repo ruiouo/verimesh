@@ -1,0 +1,39 @@
+### VeriMesh (AC-BF-1054) — PyCharm HTTP Client Verification Suite
+### Start server first: .\.venv\Scripts\uvicorn.exe src.app:app --reload --port 8000
+
+@baseUrl = http://127.0.0.1:8000
+
+### 1. Health Check + CORS
+GET {{baseUrl}}/api/health
+Origin: https://agentic-web.example
+
+### 2. Open Agentic Web Profile 0.3 Manifest
+GET {{baseUrl}}/agent-manifest.json
+Origin: https://agentic-web.example
+
+### 3. Neuro SAN Network Definition & Links
+GET {{baseUrl}}/verimesh.network.json
+
+### 4. MCP Skill Document
+GET {{baseUrl}}/SKILL.md
+
+### 5. List Built-in HK Financial Conflict Demo Cases
+GET {{baseUrl}}/api/demo-cases
+
+### 6. Zero-Quota Deterministic Demo Replay (HKMA Stablecoin Cap. 656)
+POST {{baseUrl}}/api/research
+Content-Type: application/json
+
+{
+  "topic": "Verify HKMA Stablecoins Ordinance (Cap. 656) minimum paid-up capital, reserve backing, interest prohibition, and retail offering rules.",
+  "provider": "demo"
+}
+
+### 7. SSE Streaming Multi-Agent Audit (Demo Mode)
+POST {{baseUrl}}/api/verify/stream
+Content-Type: application/json
+
+{
+  "topic": "核验香港新资本投资者入境计划 New CIES 房产计入上限与指定账户新规",
+  "provider": "demo"
+}

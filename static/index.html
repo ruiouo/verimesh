@@ -235,9 +235,21 @@
       gap: 18px;
       align-items: start;
     }
+    .grid-results > * { min-width: 0; }
     @media (max-width: 900px) {
       .row, .pipeline, .grid-results, .byok-grid { grid-template-columns: 1fr; }
     }
+    .report-body {
+      min-width: 0;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    .table-wrap {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      margin: 12px 0;
+    }
+    .table-wrap table { margin: 0; }
     .report-body h2 {
       margin: 18px 0 8px;
       font-size: 1.12rem;
@@ -327,6 +339,8 @@
       font-size: 0.8rem;
       color: var(--muted);
       margin: 0;
+      overflow-wrap: anywhere;
+      word-break: break-word;
     }
     .error { color: var(--danger); margin-top: 10px; font-size: 0.9rem; }
   </style>
@@ -545,7 +559,7 @@
 
       const closeBlocks = () => {
         if (inList) { html += "</ul>"; inList = false; }
-        if (inTable) { html += "</tbody></table>"; inTable = false; tableHeaderDone = false; }
+        if (inTable) { html += "</tbody></table></div>"; inTable = false; tableHeaderDone = false; }
       };
 
       for (const rawLine of lines) {
@@ -560,7 +574,7 @@
           const cells = line.slice(1, -1).split("|").map(c => c.trim());
           if (cells.every(c => /^:?-{2,}:?$/.test(c))) continue;
           if (!inTable) {
-            html += "<table><thead><tr>" + cells.map(c => `<th>${formatInline(c)}</th>`).join("") + "</tr></thead><tbody>";
+            html += '<div class="table-wrap"><table><thead><tr>' + cells.map(c => `<th>${formatInline(c)}</th>`).join("") + "</tr></thead><tbody>";
             inTable = true;
             tableHeaderDone = true;
             continue;
@@ -570,7 +584,7 @@
             continue;
           }
         } else if (inTable) {
-          html += "</tbody></table>";
+          html += "</tbody></table></div>";
           inTable = false;
           tableHeaderDone = false;
         }
