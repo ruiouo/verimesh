@@ -102,6 +102,11 @@ def _build_manifest() -> dict:
             "byok_user_llm_routing": True,
             "mcp_server": "python -m src.mcp_server",
         },
+        "llm_router": {
+            "base_url": "https://api.otari.ai/api/v1",
+            "mock": False,
+            "byok_router": "https://api.otari.ai/api/v1",
+        },
         "llm_routing": {
             "user_supplied_keys_supported": True,
             "publisher_funded": False,
@@ -121,6 +126,11 @@ def _build_manifest() -> dict:
             "forward_private_context": False,
         },
         "links": "./links.json",
+        "actions": {
+            "version": 1,
+            "module": "/static/site-actions.js",
+            "agentTools": ["list_demo_cases", "get_demo_case"],
+        },
         "endpoints": {
             "manifest": {"method": "GET", "path": "/agent-manifest.json"},
             "well_known_agent": {"method": "GET", "path": "/.well-known/agent.json"},
@@ -193,10 +203,87 @@ async def network_definition() -> JSONResponse:
         content={
             "name": "verimesh_auditor",
             "front_man": "verimesh_planner",
+            "llm_config": {"model_name": "alibaba/qwen3.8-flash"},
+            "max_steps": 8,
             "instructions": (
                 "VeriMesh verifies Hong Kong & cross-border financial regulatory claims using "
-                "multi-tier MCP retrieval and adversarial conflict detection. {peer_rules}"
+                "multi-tier MCP retrieval and adversarial conflict detection."
             ),
+            "tools": [
+                {
+                    "name": "verimesh_planner",
+                    "function": {
+                        "description": "Front agent that decomposes financial/regulatory verification claims and delegates retrieval and conflict auditing.",
+                        "parameters": {
+                            "type": "object",
+                            "properties": {
+                                "request": {
+                                    "type": "string",
+                                    "description": "The financial or regulatory claim to verify.",
+                                }
+                            },
+                            "required": ["request"],
+                        },
+                    },
+                    "instructions": (
+                        "Decompose the user's financial/regulatory query into orthogonal sub-claims, "
+                        "delegate evidence gathering to verimesh_researcher, and pass findings to verimesh_verifier. "
+                        "Report only verified facts and explicitly flag source conflicts."
+                    ),
+                    "tools": ["verimesh_researcher", "verimesh_verifier"],
+                },
+                {
+                    "name": "verimesh_researcher",
+                    "function": {
+                        "description": "Retrieves multi-tier web evidence and checks built-in Hong Kong regulatory demo scenarios.",
+                        "parameters": {
+                            "type": "object",
+                            "properties": {
+                                "request": {
+                                    "type": "string",
+                                    "description": "Sub-claim and search dimensions to investigate.",
+                                }
+                            },
+                            "required": ["request"],
+                        },
+                    },
+                    "instructions": (
+                        "Gather Tier 1 official regulatory sources and Tier 2/3 media coverage, "
+                        "preserving source URLs, dates, and exact figures without guessing. "
+                        "Use website_list_demo_cases and website_get_demo_case to inspect verified Hong Kong regulatory scenarios."
+                    ),
+                    "tools": ["website_list_demo_cases", "website_get_demo_case"],
+                },
+                {
+                    "name": "verimesh_verifier",
+                    "function": {
+                        "description": "Audits cross-source conflicts and synthesizes provenance-graded verification verdicts.",
+                        "parameters": {
+                            "type": "object",
+                            "properties": {
+                                "request": {
+                                    "type": "string",
+                                    "description": "Collected multi-source evidence to audit for conflicts.",
+                                }
+                            },
+                            "required": ["request"],
+                        },
+                    },
+                    "instructions": (
+                        "Cross-check all collected claims, flag contradictions between official and secondary sources, "
+                        "and output a provenance-cited verdict."
+                    ),
+                    "tools": [],
+                },
+                {
+                    "name": "website_list_demo_cases",
+                    "toolbox": "website_list_demo_cases",
+                },
+                {
+                    "name": "website_get_demo_case",
+                    "toolbox": "website_get_demo_case",
+                },
+            ],
             "network": manifest["agent_network"],
             "mcp_tools": manifest["agent_network"]["nodes"][1]["mcp_tools"],
         }
