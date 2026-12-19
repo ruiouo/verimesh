@@ -428,7 +428,11 @@ class MultiAgentResearcher:
             },
         )
         await asyncio.sleep(0.15)
-        conflict_count = _count_conflicts(scenario.report_markdown)
+        # The replay callouts summarize the same conflicts as the matrix.
+        conflict_count = sum(
+            "| ⚠️ Conflict |" in row for row in scenario.report_markdown.splitlines()
+            if row.startswith("|")
+        )
         verifier_detail = (
             f"[Demo Replay] Completed conflict-auditing report ({conflict_count} conflict signal(s) flagged)."
         )

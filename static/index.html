@@ -113,6 +113,7 @@
       margin-bottom: 14px;
     }
     .preset-btn, .secondary-btn {
+      white-space: nowrap;
       background: #17213e;
       color: var(--text);
       border: 1px solid var(--border);
@@ -278,9 +279,17 @@
       vertical-align: top;
     }
     .report-body th {
+      white-space: nowrap;
       background: #17213e;
       color: #d7e2ff;
     }
+    .report-body .matrix { min-width: 605px; }
+    .matrix td { overflow-wrap: normal; word-break: normal; }
+    .matrix td:nth-child(1) { width: 20%; }
+    .matrix td:nth-child(2) { width: 40%; }
+    .matrix td:nth-child(3), .matrix td:nth-child(5) { white-space: nowrap; }
+    .matrix td:nth-child(3) { font-weight: 600; }
+    .matrix td:last-child { padding-inline: 5px; }
     .cite-chip {
       display: inline-block;
       background: rgba(91, 140, 255, 0.18);
@@ -663,7 +672,11 @@
         btn.className = "preset-btn";
         if (Object.hasOwn(messages, c.id)) label(btn, c.id);
         else btn.textContent = c.label;
-        btn.addEventListener("click", () => setPreset(c.topic));
+        btn.addEventListener("click", () => setPreset(
+          c.id === "new_cies_rules" && languages[locale] === "zh-HK"
+            ? "核查香港「新資本投資者入境計劃（New CIES）」的 3,000 萬港元投資要求、淨資產審查期、住宅與非住宅物業計入上限、單一住宅門檻及指定帳戶交易規則，比對中介宣傳與政府公告的差異。"
+            : c.topic
+        ));
         box.appendChild(btn);
       });
     }
@@ -708,7 +721,10 @@
           const cells = line.slice(1, -1).split("|").map(c => c.trim());
           if (cells.every(c => /^:?-{2,}:?$/.test(c))) continue;
           if (!inTable) {
-            html += '<div class="table-wrap"><table><thead><tr>' + cells.map(c => `<th>${formatInline(c)}</th>`).join("") + "</tr></thead><tbody>";
+            const matrix = cells.length === 5 && cells[2] === "Agreement Status";
+            const headers = matrix ? ["Claim", "Finding", "Status", "Conf.", "Refs"] : cells;
+            html += '<div class="table-wrap"><table' + (matrix ? ' class="matrix"' : '') + '><thead><tr>'
+              + headers.map((c, i) => `<th title="${escapeHtml(cells[i]).replace(/"/g, "&quot;")}">${formatInline(c)}</th>`).join("") + "</tr></thead><tbody>";
             inTable = true;
             tableHeaderDone = true;
             continue;

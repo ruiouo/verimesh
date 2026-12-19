@@ -71,6 +71,9 @@ class VeriMeshTestSuite(unittest.TestCase):
                 report = resp.json()
                 self.assertEqual(report["mode"], "demo_replay")
                 self.assertGreaterEqual(report["conflict_count"], 1)
+                if case["id"] == "hkma_stablecoin_en":
+                    self.assertEqual(report["conflict_count"], 3)
+                    self.assertEqual(report["report_markdown"].count("✅ Consensus"), 1)
                 self.assertGreaterEqual(report["mcp_calls"], 2)
                 self.assertTrue(
                     any(s.get("tier") == "Tier 1 (Official/Primary)" for s in report.get("sources", [])),
