@@ -34,16 +34,16 @@ app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
 class ResearchRequest(BaseModel):
-    topic: str = Field(..., min_length=2, description="Claim or topic to verify")
-    urls: list[str] = Field(default_factory=list, description="Optional seed URLs")
+    topic: str = Field(..., min_length=2, max_length=2000, description="Claim or topic to verify")
+    urls: list[str] = Field(default_factory=list, max_length=10, description="Optional seed URLs (max 10)")
     provider: Provider = Field(default="deepseek", description="deepseek | gemini | openai_compatible | demo")
-    model: str | None = Field(default=None, description="Optional model override")
-    api_key: str | None = Field(default=None, description="Optional BYOK API key (never logged)")
-    base_url: str | None = Field(default=None, description="Optional OpenAI-compatible base URL (e.g. SCNet.AI)")
+    model: str | None = Field(default=None, max_length=128, description="Optional model override")
+    api_key: str | None = Field(default=None, max_length=512, description="Optional BYOK API key (never logged)")
+    base_url: str | None = Field(default=None, max_length=512, description="Optional OpenAI-compatible base URL (e.g. SCNet.AI)")
 
 
 class AgentInvokeRequest(ResearchRequest):
-    topic: str = Field(validation_alias=AliasChoices("query", "topic"), min_length=2)
+    topic: str = Field(validation_alias=AliasChoices("query", "topic"), min_length=2, max_length=2000)
     provider: Provider = "demo"
     output_format: Literal["json", "markdown"] = "json"
 
@@ -353,6 +353,7 @@ async def agent_invoke(payload: AgentInvokeRequest):
             f"tier_{n}": sum(source["tier"].startswith(f"Tier {n}") for source in sources)
             for n in (1, 2, 3)
         },
+        "citation_audit": report.get("citation_audit", {}),
         "sources": sources,
         "report_markdown": report["report_markdown"],
     }
@@ -427,10 +428,10 @@ async def stream_verification_post(payload: ResearchRequest) -> StreamingRespons
 
 @app.get("/api/verify/stream")
 async def stream_verification_get(
-    q: str = Query(..., min_length=2, description="Claim or topic to verify"),
+    q: str = Query(..., min_length=2, max_length=2000, description="Claim or topic to verify"),
     provider: Provider = Query(default="deepseek"),
-    urls: str = Query(default="", description="Optional newline or comma-separated seed URLs"),
+    urls: str = Query(default="", max_length=4000, description="Optional newline or comma-separated seed URLs (max 10)"),
 ) -> StreamingResponse:
     """GET SSE stream endpoint for server-configured or demo runs without user secrets."""
-    seed_urls = [u.strip() for u in urls.replace(",", "\n").splitlines() if u.strip()]
+    seed_urls = [u.strip() for u in urls.replace(",", "\n").splitlines() if u.strip()][:10]
     return _stream_verification_response(topic=q, urls=seed_urls, provider=provider)

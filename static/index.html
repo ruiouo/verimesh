@@ -427,7 +427,10 @@
       <textarea id="urls" rows="2" placeholder="https://www.hkma.gov.hk/..."></textarea>
 
       <div class="actions-row">
-        <button id="runBtn" class="primary-btn" onclick="startVerification()" data-i18n="run">Verify Across Sources</button>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <button id="runBtn" class="primary-btn" onclick="startVerification()" data-i18n="run">Verify Across Sources</button>
+          <button id="stopBtn" type="button" class="secondary-btn" onclick="stopVerification()" style="display:none;" data-i18n="stop">Stop</button>
+        </div>
         <span style="font-size:0.8rem; color:var(--muted);">Open Agentic Web (Profile 0.3) · <span data-i18n="privacy"></span></span>
       </div>
       <div role="alert" id="errorBox" class="error"></div>
@@ -496,6 +499,9 @@
       urls: ["Seed URLs · one per line, or leave blank for MCP web search","参考网址 · 每行一个，留空则使用 MCP 网络搜索","參考網址 · 每行一個，留空即使用 MCP 網絡搜尋"],
       run: ["Verify Across Sources","多源核验","多來源核查"],
       busy: ["Verifying across sources…","正在多源核验…","正在核查各來源…"],
+      stop: ["Stop","停止","停止"],
+      grounded: ["Citations grounded","引用核验通过","引用核查通過"],
+      hallucinated: ["Out-of-range refs","越界引用告警","越界引用警示"],
       privacy: ["BYOK credentials are stored in this browser and sent in the POST body.","密钥保存在此浏览器，仅通过 POST 请求体发送。","金鑰儲存於此瀏覽器，只透過 POST 請求本文傳送。"],
       planner: ["Planner","规划器","規劃器"],
       researcher: ["Web Researcher (MCP)","网络研究员 (MCP)","網絡研究員 (MCP)"],
@@ -685,15 +691,32 @@
       return String(str)
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;");
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function safeHttpUrl(raw) {
+      try {
+        const parsed = new URL(String(raw || ""), window.location.origin);
+        if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+          return parsed.href;
+        }
+      } catch (_) {}
+      return "#";
     }
 
     function formatInline(text) {
       let out = escapeHtml(text);
+      out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, labelText, href) => {
+        const decodedHref = href.replace(/&amp;/g, "&");
+        const safe = escapeHtml(safeHttpUrl(decodedHref));
+        return `<a class="source-link" style="display:inline;" href="${safe}" target="_blank" rel="noopener noreferrer">${labelText}</a>`;
+      });
       out = out.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
-      out = out.replace(/\*(.+?)\*/g, "<em>$1</em>");
+      out = out.replace(/(^|[\s(>])\*([^*\n]+?)\*(?=[\s.,;:!?<)]|$)/g, "$1<em>$2</em>");
       out = out.replace(/`([^`]+)`/g, "<code>$1</code>");
-      out = out.replace(/\[(\d+)\]/g, '<button class="cite-chip" data-src="$1">[$1]</button>');
+      out = out.replace(/\[(\d+)\]/g, '<button type="button" class="cite-chip" data-src="$1" aria-label="Jump to source $1">[$1]</button>');
       return out;
     }
 
@@ -701,11 +724,13 @@
       const lines = (md || "").split(/\r?\n/);
       let html = "";
       let inList = false;
+      let inOrdered = false;
       let inTable = false;
       let tableHeaderDone = false;
 
       const closeBlocks = () => {
         if (inList) { html += "</ul>"; inList = false; }
+        if (inOrdered) { html += "</ol>"; inOrdered = false; }
         if (inTable) { html += "</tbody></table></div>"; inTable = false; tableHeaderDone = false; }
       };
 
@@ -718,13 +743,16 @@
 
         if (line.startsWith("|") && line.endsWith("|")) {
           if (inList) { html += "</ul>"; inList = false; }
+          if (inOrdered) { html += "</ol>"; inOrdered = false; }
           const cells = line.slice(1, -1).split("|").map(c => c.trim());
           if (cells.every(c => /^:?-{2,}:?$/.test(c))) continue;
           if (!inTable) {
-            const matrix = cells.length === 5 && cells[2] === "Agreement Status";
-            const headers = matrix ? ["Claim", "Finding", "Status", "Conf.", "Refs"] : cells;
+            const isEnMatrix = cells.length === 5 && cells[2] === "Agreement Status";
+            const isZhMatrix = cells.length === 5 && (cells[2] === "一致性状态" || cells[2] === "一致性狀態");
+            const matrix = isEnMatrix || isZhMatrix;
+            const headers = isEnMatrix ? ["Claim", "Finding", "Status", "Conf.", "Refs"] : cells;
             html += '<div class="table-wrap"><table' + (matrix ? ' class="matrix"' : '') + '><thead><tr>'
-              + headers.map((c, i) => `<th title="${escapeHtml(cells[i]).replace(/"/g, "&quot;")}">${formatInline(c)}</th>`).join("") + "</tr></thead><tbody>";
+              + headers.map((c, i) => `<th title="${escapeHtml(cells[i])}">${formatInline(c)}</th>`).join("") + "</tr></thead><tbody>";
             inTable = true;
             tableHeaderDone = true;
             continue;
@@ -749,8 +777,13 @@
           closeBlocks();
           html += `<h2>${formatInline(line.slice(2))}</h2>`;
         } else if (line.startsWith("- ") || line.startsWith("* ")) {
+          if (inOrdered) { html += "</ol>"; inOrdered = false; }
           if (!inList) { html += "<ul>"; inList = true; }
           html += `<li>${formatInline(line.slice(2))}</li>`;
+        } else if (/^\d+\.\s+/.test(line)) {
+          if (inList) { html += "</ul>"; inList = false; }
+          if (!inOrdered) { html += "<ol>"; inOrdered = true; }
+          html += `<li>${formatInline(line.replace(/^\d+\.\s+/, ""))}</li>`;
         } else {
           closeBlocks();
           html += `<p>${formatInline(line)}</p>`;
@@ -798,11 +831,18 @@
       const conflicts = Number(data.conflict_count || 0);
       const mcpCalls = Number(data.mcp_calls || 0);
       const modeLabel = data.mode === "demo_replay" ? t("replay") : t("search");
+      const audit = data.citation_audit || null;
+      const auditPill = audit
+        ? (audit.grounding_ok
+            ? `<span class="pill ok">${t("grounded")} <strong>${(audit.cited_ids || []).length}/${audit.source_count ?? sources.length}</strong></span>`
+            : `<span class="pill warn">${t("hallucinated")} <strong>${(audit.out_of_range_ids || []).length}</strong></span>`)
+        : "";
 
       document.getElementById("metricPills").innerHTML = `
         <span class="pill ${conflicts > 0 ? "warn" : "ok"}">${t("conflicts")} <strong>${conflicts}</strong></span>
         <span class="pill">${t("sources")} <strong>${sources.length}</strong></span>
         <span class="pill">${t("calls")} <strong>${mcpCalls}</strong></span>
+        ${auditPill}
         <span class="pill"><strong>${escapeHtml(modeLabel)}</strong></span>
         ${counts.map((count, index) => `
           <span class="pill tier-badge">${t("tier" + (index + 1))} <strong>${count}</strong></span>
@@ -820,12 +860,12 @@
 
       document.getElementById("sourcesBox").innerHTML = sources.length
         ? sources.map(s => `
-            <div class="source-card" id="source-card-${s.id}">
+            <div class="source-card" id="source-card-${Number(s.id)}">
               <div class="source-head">
-                <strong>[${s.id}]</strong>
+                <strong>[${Number(s.id)}]</strong>
                 <span class="tier-badge">${escapeHtml(s.tier || "Web Source")}</span>
               </div>
-              <a class="source-link" href="${escapeHtml(s.url)}" target="_blank" rel="noopener">${escapeHtml(s.title || s.url)}</a>
+              <a class="source-link" href="${escapeHtml(safeHttpUrl(s.url))}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.title || s.url)}</a>
               <p class="source-excerpt">${escapeHtml(s.excerpt || "")}...</p>
             </div>
           `).join("")
@@ -853,6 +893,32 @@
       byId("errorBox").replaceChildren(message, detail ? " · " + detail : "");
     }
 
+    function stopVerification() {
+      if (activeAbort) activeAbort.abort();
+    }
+
+    function processSseBlock(block) {
+      let eventName = "message";
+      const dataLines = [];
+      for (const line of block.split(/\r?\n/)) {
+        if (line.startsWith("event:")) {
+          eventName = line.slice(6).trim();
+        } else if (line.startsWith("data:")) {
+          dataLines.push(line.slice(5).trim());
+        }
+      }
+      if (!dataLines.length) return;
+      const payload = JSON.parse(dataLines.join("\n"));
+
+      if (eventName === "stage") {
+        handleStageEvent(payload);
+      } else if (eventName === "final_report") {
+        renderFinalReport(payload);
+      } else if (eventName === "error_event") {
+        showError("failed", payload.detail);
+      }
+    }
+
     async function startVerification() {
       const topic = document.getElementById("topic").value.trim();
       const provider = document.getElementById("provider").value;
@@ -862,6 +928,7 @@
       const modelName = document.getElementById("modelName").value.trim();
       const errorBox = document.getElementById("errorBox");
       const btn = document.getElementById("runBtn");
+      const stopBtn = document.getElementById("stopBtn");
 
       errorBox.replaceChildren();
       if (!topic) {
@@ -874,10 +941,11 @@
 
       resetPipelineUI();
       btn.disabled = true;
+      stopBtn.style.display = "inline-block";
       label(btn, "busy");
 
       const seedUrls = rawUrls
-        ? rawUrls.split(/[\n,]+/).map(u => u.trim()).filter(Boolean)
+        ? rawUrls.split(/[\n,]+/).map(u => u.trim()).filter(Boolean).slice(0, 10)
         : [];
 
       try {
@@ -896,7 +964,14 @@
         });
 
         if (!resp.ok || !resp.body) {
-          throw new Error(`HTTP ${resp.status}`);
+          let detail = `HTTP ${resp.status}`;
+          try {
+            const errBody = await resp.json();
+            if (errBody?.detail) {
+              detail = typeof errBody.detail === "string" ? errBody.detail : JSON.stringify(errBody.detail);
+            }
+          } catch (_) {}
+          throw new Error(detail);
         }
 
         const reader = resp.body.getReader();
@@ -908,30 +983,16 @@
           if (done) break;
           buffer += decoder.decode(value, { stream: true });
 
-          const blocks = buffer.split("\n\n");
+          const blocks = buffer.split(/\r?\n\r?\n/);
           buffer = blocks.pop() || "";
 
           for (const block of blocks) {
-            let eventName = "message";
-            const dataLines = [];
-            for (const line of block.split(/\r?\n/)) {
-              if (line.startsWith("event:")) {
-                eventName = line.slice(6).trim();
-              } else if (line.startsWith("data:")) {
-                dataLines.push(line.slice(5).trim());
-              }
-            }
-            if (!dataLines.length) continue;
-            const payload = JSON.parse(dataLines.join("\n"));
-
-            if (eventName === "stage") {
-              handleStageEvent(payload);
-            } else if (eventName === "final_report") {
-              renderFinalReport(payload);
-            } else if (eventName === "error_event") {
-              showError("failed", payload.detail);
-            }
+            if (block.trim()) processSseBlock(block);
           }
+        }
+        buffer += decoder.decode();
+        if (buffer.trim()) {
+          processSseBlock(buffer);
         }
       } catch (err) {
         if (err.name !== "AbortError") {
@@ -939,10 +1000,18 @@
         }
       } finally {
         btn.disabled = false;
+        stopBtn.style.display = "none";
         label(btn, "run");
         activeAbort = null;
       }
     }
+
+    document.getElementById("topic").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        startVerification();
+      }
+    });
 
     document.getElementById("report-container").addEventListener("click", (e) => {
       const btn = e.target.closest(".cite-chip");

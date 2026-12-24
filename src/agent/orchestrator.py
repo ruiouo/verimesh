@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import time
 from collections.abc import AsyncIterator
 from dataclasses import asdict, dataclass, field
@@ -108,15 +109,61 @@ class ResearchReport:
     conflict_count: int
     mcp_calls: int
     steps: list[AgentStep] = field(default_factory=list)
+    citation_audit: dict[str, Any] = field(default_factory=dict)
+
+
+_NEGATED_CONFLICT_RE = re.compile(
+    r"(no\s+(?:material\s+)?(?:factual\s+)?conflicts?|zero\s+conflicts?|无(?:实质)?冲突|無(?:實質)?衝突)",
+    re.IGNORECASE,
+)
 
 
 def _count_conflicts(report_markdown: str) -> int:
-    conflict_lines = [
-        line
-        for line in report_markdown.splitlines()
-        if "⚠️" in line or "Conflict Detected" in line
-    ]
-    return len(conflict_lines)
+    """Count unique conflict signals without double-counting matrix + callout restatements."""
+    lines = [line.strip() for line in (report_markdown or "").splitlines()]
+    matrix_rows: list[str] = []
+    has_table = False
+    for line in lines:
+        if not (line.startswith("|") and line.endswith("|")):
+            if has_table:
+                break
+            continue
+        cells = [c.strip() for c in line[1:-1].split("|")]
+        if all(re.fullmatch(r":?-{2,}:?", c) for c in cells):
+            if not has_table:
+                has_table = True
+            continue
+        if has_table:
+            matrix_rows.append(line)
+
+    if has_table:
+        count = 0
+        for row in matrix_rows:
+            if _NEGATED_CONFLICT_RE.search(row):
+                continue
+            if "⚠️" in row or re.search(r"\bconflict\b", row, re.IGNORECASE):
+                count += 1
+        return count
+
+    return sum(
+        1
+        for line in lines
+        if ("⚠️" in line or re.search(r"\bconflict\s+detected\b", line, re.IGNORECASE))
+        and not _NEGATED_CONFLICT_RE.search(line)
+    )
+
+
+def _audit_citations(report_markdown: str, source_count: int) -> dict[str, Any]:
+    """Audit inline numeric provenance markers [1]..[N] to detect out-of-range hallucinations."""
+    cited = sorted({int(m) for m in re.findall(r"(?<!\[)\[(\d+)\](?!\()", report_markdown or "")})
+    valid_ids = [cid for cid in cited if 1 <= cid <= source_count]
+    out_of_range_ids = [cid for cid in cited if cid < 1 or cid > source_count]
+    return {
+        "source_count": source_count,
+        "cited_ids": valid_ids,
+        "out_of_range_ids": out_of_range_ids,
+        "grounding_ok": len(out_of_range_ids) == 0 and (source_count == 0 or len(valid_ids) > 0),
+    }
 
 
 def _evidence(url: str, item: dict, hit: dict) -> PageContent | None:
@@ -169,6 +216,7 @@ class MultiAgentResearcher:
                     conflict_count=payload["conflict_count"],
                     mcp_calls=payload["mcp_calls"],
                     steps=[AgentStep(**s) for s in payload["steps"]],
+                    citation_audit=payload.get("citation_audit", {}),
                 )
         if final_report is None:
             raise RuntimeError("Pipeline completed without generating a final report.")
@@ -229,19 +277,27 @@ class MultiAgentResearcher:
         metadata = {}
         discovered_urls = list(clean_urls)
         if not discovered_urls:
-            for q in queries:
-                hits = await invoke_mcp_tool("web_search", {"query": q["query"], "max_results": 3})
-                mcp_calls += 1
-                if isinstance(hits, dict) and isinstance(hits.get("result"), list):
-                    hits = hits["result"]
-                hit_list = hits if isinstance(hits, list) else []
+            search_results = await asyncio.gather(
+                *(invoke_mcp_tool("web_search", {"query": q["query"], "max_results": 3}) for q in queries),
+                return_exceptions=True,
+            )
+            mcp_calls += len(queries)
+            for q, hits in zip(queries, search_results):
+                if isinstance(hits, Exception):
+                    hit_list = []
+                    detail_msg = f"MCP web_search('{q['query']}') degraded gracefully after error."
+                else:
+                    if isinstance(hits, dict) and isinstance(hits.get("result"), list):
+                        hits = hits["result"]
+                    hit_list = hits if isinstance(hits, list) else []
+                    detail_msg = f"MCP web_search('{q['query']}') returned {len(hit_list)} candidate URLs."
                 yield (
                     "stage",
                     {
                         "stage": "researcher",
                         "status": "running",
                         "mcp_tool": "web_search",
-                        "detail": f"MCP web_search('{q['query']}') returned {len(hit_list)} candidate URLs.",
+                        "detail": detail_msg,
                     },
                 )
                 for hit in hit_list:
@@ -250,8 +306,6 @@ class MultiAgentResearcher:
                         metadata[url] = hit
                     if url and url not in discovered_urls:
                         discovered_urls.append(url)
-                if len(discovered_urls) >= 6:
-                    break
 
         target_urls = discovered_urls[:6]
         yield (
@@ -266,7 +320,8 @@ class MultiAgentResearcher:
         t1 = time.perf_counter()
         fetched_raw = (
             await asyncio.gather(
-                *(invoke_mcp_tool("fetch_webpage", {"url": u, "max_chars": 5000}) for u in target_urls)
+                *(invoke_mcp_tool("fetch_webpage", {"url": u, "max_chars": 5000}) for u in target_urls),
+                return_exceptions=True,
             )
             if target_urls
             else []
@@ -275,7 +330,8 @@ class MultiAgentResearcher:
 
         valid_pages: list[PageContent] = []
         for url, item in zip(target_urls, fetched_raw):
-            page = _evidence(url, item if isinstance(item, dict) else {}, metadata.get(url, {}))
+            item_dict = item if isinstance(item, dict) else {"error": str(item)}
+            page = _evidence(url, item_dict, metadata.get(url, {}))
             if page:
                 valid_pages.append(page)
 
@@ -283,7 +339,8 @@ class MultiAgentResearcher:
         source_tiers: dict[str, str] = {}
         if valid_pages:
             tier_results = await asyncio.gather(
-                *(invoke_mcp_tool("grade_source_authority", {"url": p.url}) for p in valid_pages)
+                *(invoke_mcp_tool("grade_source_authority", {"url": p.url}) for p in valid_pages),
+                return_exceptions=True,
             )
             mcp_calls += len(valid_pages)
             for p, res in zip(valid_pages, tier_results):
@@ -323,9 +380,11 @@ class MultiAgentResearcher:
         verify_ms = int((time.perf_counter() - t2) * 1000)
 
         conflict_count = _count_conflicts(report_md)
+        citation_audit = _audit_citations(report_md, len(valid_pages))
         verifier_detail = (
             f"Completed verification matrix in {verify_ms}ms "
-            f"({conflict_count} conflict signal(s) flagged)."
+            f"({conflict_count} conflict signal(s) flagged; "
+            f"{len(citation_audit['out_of_range_ids'])} out-of-range citation(s))."
         )
         steps.append(
             AgentStep(agent="Verifier & Synthesizer", status="done", detail=verifier_detail)
@@ -362,6 +421,7 @@ class MultiAgentResearcher:
             conflict_count=conflict_count,
             mcp_calls=mcp_calls,
             steps=steps,
+            citation_audit=citation_audit,
         )
         yield ("final_report", asdict(report))
 
@@ -428,13 +488,12 @@ class MultiAgentResearcher:
             },
         )
         await asyncio.sleep(0.15)
-        # The replay callouts summarize the same conflicts as the matrix.
-        conflict_count = sum(
-            "| ⚠️ Conflict |" in row for row in scenario.report_markdown.splitlines()
-            if row.startswith("|")
-        )
+        # Unified single-source conflict counter & provenance grounding audit.
+        conflict_count = _count_conflicts(scenario.report_markdown)
+        citation_audit = _audit_citations(scenario.report_markdown, len(scenario.sources))
         verifier_detail = (
-            f"[Demo Replay] Completed conflict-auditing report ({conflict_count} conflict signal(s) flagged)."
+            f"[Demo Replay] Completed conflict-auditing report ({conflict_count} conflict signal(s) flagged; "
+            f"{len(citation_audit['cited_ids'])}/{len(scenario.sources)} sources cited)."
         )
         steps.append(
             AgentStep(agent="Verifier & Synthesizer", status="done", detail=verifier_detail)
@@ -455,6 +514,7 @@ class MultiAgentResearcher:
             conflict_count=conflict_count,
             mcp_calls=mcp_calls,
             steps=steps,
+            citation_audit=citation_audit,
         )
         yield ("final_report", asdict(report))
 

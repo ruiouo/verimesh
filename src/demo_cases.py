@@ -313,12 +313,21 @@ DEMO_SCENARIOS: list[DemoScenario] = [
 
 
 def match_demo_scenario(topic: str) -> DemoScenario:
-    """Select the closest built-in demo scenario for a topic."""
-    lower = topic.lower()
-    if re.search(r"\bcies\b", lower) or "新资本" in topic or "住宅" in topic or "3,000 万" in topic:
+    """Select the closest built-in demo scenario for a topic (EN / 简中 / 繁中 HK)."""
+    cleaned = topic.strip()
+    lower = cleaned.lower()
+    for scenario in DEMO_SCENARIOS:
+        if lower == scenario.id.lower():
+            return scenario
+
+    cies_tokens = ("新资本", "新資本", "住宅", "物業", "物业", "3,000 万", "3,000 萬", "3000万", "3000萬")
+    if re.search(r"\bcies\b", lower) or any(tok in cleaned for tok in cies_tokens):
         return DEMO_SCENARIOS[2]
-    if re.search(r"\bwmc\b", lower) or "wealth management connect" in lower or "理财通" in topic or "150 万" in topic:
+
+    wmc_tokens = ("理财通", "理財通", "150 万", "150 萬", "150万", "150萬", "双通道", "雙通道")
+    if re.search(r"\bwmc\b", lower) or "wealth management connect" in lower or any(tok in cleaned for tok in wmc_tokens):
         return DEMO_SCENARIOS[3]
-    if any("\u4e00" <= ch <= "\u9fff" for ch in topic):
+
+    if any("\u4e00" <= ch <= "\u9fff" for ch in cleaned):
         return DEMO_SCENARIOS[1]
     return DEMO_SCENARIOS[0]

@@ -52,8 +52,14 @@ async def research_and_brief(
     urls: list[str] | None = None,
     provider: Provider = "deepseek",
 ) -> str:
-    """Research a topic using provided URLs (or live web search) and generate a cited brief."""
-    target_urls = list(urls or [])
+    """Research a topic via VeriMesh (supports demo zero-quota replay and live MCP verification)."""
+    if provider == "demo":
+        from src.agent.orchestrator import MultiAgentResearcher
+
+        report = await MultiAgentResearcher(provider="demo").run(topic=topic, urls=urls)
+        return report.report_markdown
+
+    target_urls = list(urls or [])[:10]
     if not target_urls:
         search_hits = await search_web_resilient(topic, max_results=4)
         target_urls = [hit.url for hit in search_hits]

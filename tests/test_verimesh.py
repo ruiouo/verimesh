@@ -51,9 +51,33 @@ class VeriMeshTestSuite(unittest.TestCase):
 
     def test_ssrf_url_guard(self) -> None:
         self.assertFalse(is_safe_public_url("http://127.0.0.1:8000/secret")[0])
+        self.assertFalse(is_safe_public_url("http://[::ffff:127.0.0.1]:8000/secret")[0])
+        self.assertFalse(is_safe_public_url("http://[::1]:8000/secret")[0])
+        self.assertFalse(is_safe_public_url("http://[::]:8000/secret")[0])
+        self.assertFalse(is_safe_public_url("http://100.64.0.1/internal")[0])
         self.assertFalse(is_safe_public_url("http://169.254.169.254/latest/meta-data/")[0])
         self.assertFalse(is_safe_public_url("file:///C:/Windows/System32/drivers/etc/hosts")[0])
         self.assertTrue(is_safe_public_url("https://www.hkma.gov.hk/")[0])
+
+    def test_source_tier_anti_spoofing(self) -> None:
+        from src.skills.web_research import evaluate_source_tier
+
+        self.assertEqual(
+            evaluate_source_tier("https://evil.example/?ref=hkma.gov.hk"),
+            "Tier 3 (Secondary/Web)",
+        )
+        self.assertEqual(
+            evaluate_source_tier("https://evil-hkma.gov.hk.attacker.com/news"),
+            "Tier 3 (Secondary/Web)",
+        )
+        self.assertEqual(
+            evaluate_source_tier("https://www.hkma.gov.hk/eng/key-functions/stablecoins/"),
+            "Tier 1 (Official/Primary)",
+        )
+        self.assertEqual(
+            evaluate_source_tier("https://www.reuters.com/markets/"),
+            "Tier 2 (Authoritative)",
+        )
 
     def test_demo_cases_and_zero_quota_research(self) -> None:
         cases_resp = self.client.get("/api/demo-cases")
@@ -123,6 +147,143 @@ class VeriMeshTestSuite(unittest.TestCase):
         self.assertIsInstance(res, list)
         self.assertEqual(len(res), 1)
         self.assertEqual(res[0]["url"], "https://www.hkma.gov.hk/")
+
+    def test_conflict_count_dedup_and_negation(self) -> None:
+        from src.agent.orchestrator import _count_conflicts
+
+        md = (
+            "## Matrix\n"
+            "| Claim | Finding | Status | Conf | Refs |\n"
+            "| :--- | :--- | :--- | :--- | :--- |\n"
+            "| Capital | HK$25M vs HK$5M | ⚠️ Conflict | High | [1], [2] |\n"
+            "| Reserves | No conflicts found | ✅ Consensus | High | [1] |\n\n"
+            "## Callouts\n"
+            "- ⚠️ Conflict Detected — Capital mismatch restated.\n\n"
+            "## Appendix Table\n"
+            "| Note | Detail |\n"
+            "| :--- | :--- |\n"
+            "| Conflict glossary | Informational row only |\n"
+        )
+        self.assertEqual(_count_conflicts(md), 1)
+
+        prose_only = (
+            "- ⚠️ Conflict Detected — Reserve figures differ.\n"
+            "- Zero conflicts on licensing scope.\n"
+            "- 无实质冲突。\n"
+        )
+        self.assertEqual(_count_conflicts(prose_only), 1)
+
+    def test_citation_audit_grounding_and_hallucination(self) -> None:
+        from src.agent.orchestrator import _audit_citations
+
+        ok = _audit_citations("Claim [1] and [2], link [1](https://example.com).", 2)
+        self.assertTrue(ok["grounding_ok"])
+        self.assertEqual(ok["cited_ids"], [1, 2])
+        self.assertEqual(ok["out_of_range_ids"], [])
+
+        bad = _audit_citations("Claim [1] and hallucinated [5].", 2)
+        self.assertFalse(bad["grounding_ok"])
+        self.assertEqual(bad["out_of_range_ids"], [5])
+
+        missing = _audit_citations("No inline citations here.", 2)
+        self.assertFalse(missing["grounding_ok"])
+
+    def test_demo_scenario_traditional_chinese_and_id_routing(self) -> None:
+        from src.demo_cases import match_demo_scenario
+
+        self.assertEqual(match_demo_scenario("new_cies_rules").id, "new_cies_rules")
+        self.assertEqual(match_demo_scenario("香港新資本投資者入境計劃物業上限").id, "new_cies_rules")
+        self.assertEqual(match_demo_scenario("大灣區跨境理財通雙通道 150 萬額度").id, "wmc_2_quota")
+
+    def test_mcp_research_and_brief_demo(self) -> None:
+        res = asyncio.run(
+            invoke_mcp_tool(
+                "research_and_brief",
+                {"topic": "HKMA stablecoin Cap. 656", "provider": "demo"},
+            )
+        )
+        self.assertIsInstance(res, str)
+        self.assertIn("Executive Verdict", res)
+        self.assertIn("HK$25", res)
+
+    def test_request_validation_limits(self) -> None:
+        too_long = "A" * 2001
+        too_many_urls = [f"https://example.com/{i}" for i in range(11)]
+        for path in ("/api/research", "/api/v1/agent/invoke"):
+            self.assertEqual(
+                self.client.post(path, json={"topic": too_long, "provider": "demo"}).status_code,
+                422,
+            )
+            self.assertEqual(
+                self.client.post(
+                    path,
+                    json={"topic": "HKMA stablecoin", "urls": too_many_urls, "provider": "demo"},
+                ).status_code,
+                422,
+            )
+
+    def test_agent_invoke_includes_citation_audit(self) -> None:
+        resp = self.client.post(
+            "/api/v1/agent/invoke",
+            json={"query": "HKMA stablecoin Cap. 656", "provider": "demo"},
+        )
+        self.assertEqual(resp.status_code, 200)
+        audit = resp.json().get("citation_audit")
+        self.assertIsInstance(audit, dict)
+        self.assertTrue(audit["grounding_ok"])
+        self.assertEqual(audit["out_of_range_ids"], [])
+
+    def test_fetch_page_response_size_cap(self) -> None:
+        from unittest.mock import patch
+        import httpx
+        from src.skills.web_research import MAX_RESPONSE_BYTES, fetch_page
+
+        async def huge_cl(self, request, **kwargs):
+            return httpx.Response(
+                200,
+                headers={"content-type": "text/html", "content-length": str(MAX_RESPONSE_BYTES + 10)},
+                content=b"ok",
+                request=request,
+            )
+
+        with patch("src.skills.web_research.is_safe_public_url", return_value=(True, None)):
+            with patch.object(httpx.AsyncClient, "send", huge_cl):
+                page = asyncio.run(fetch_page("https://example.com/huge.html"))
+        self.assertIsNotNone(page.error)
+        self.assertIn("too large", page.error.lower())
+
+    def test_live_pipeline_tool_exception_isolation(self) -> None:
+        from unittest.mock import AsyncMock, patch
+        from src.agent.orchestrator import MultiAgentResearcher
+
+        async def flaky_invoke(name: str, args: dict):
+            if name == "web_search":
+                if args["query"] == "q_fail":
+                    raise RuntimeError("search boom")
+                return [{"title": "HKMA", "url": "https://www.hkma.gov.hk/", "snippet": "Official HK$25M rule"}]
+            if name == "fetch_webpage":
+                raise RuntimeError("fetch timeout")
+            if name == "grade_source_authority":
+                return {"tier": "Tier 1 (Official/Primary)"}
+            return None
+
+        agent = MultiAgentResearcher(provider="demo")
+        agent.provider = "deepseek"
+        agent._plan_queries = AsyncMock(
+            return_value={
+                "intent_summary": "resilience test",
+                "queries": [
+                    {"id": "Q1", "angle": "fail", "query": "q_fail"},
+                    {"id": "Q2", "angle": "ok", "query": "q_ok"},
+                ],
+            }
+        )
+        agent._synthesize = AsyncMock(return_value="Verified finding [1].")
+        with patch("src.agent.orchestrator.invoke_mcp_tool", flaky_invoke):
+            report = asyncio.run(agent.run("HKMA resilient check"))
+        self.assertEqual(len(report.sources), 1)
+        self.assertEqual(report.sources[0]["tier"], "Tier 1 (Official/Primary)")
+        self.assertTrue(report.citation_audit["grounding_ok"])
 
 
 if __name__ == "__main__":

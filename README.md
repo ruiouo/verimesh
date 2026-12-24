@@ -24,21 +24,28 @@ pinned: false
 - **A2A Standardized Invocation:** `POST /api/v1/agent/invoke` (JSON or Markdown output with `tier_summary`), `GET /api/demo-cases`, and `GET /api/demo-cases/{case_id}`.
 - **BYOK LLM Routing & Multilingual UI:** Supports `demo` (zero-quota curated replay), `deepseek`, `gemini`, and `openai_compatible` (compatible with SCNet.AI MaaS, OpenRouter, Mozilla Otari, etc.) via `.env` or browser `localStorage` BYOK, with instant **EN / 简中 / 繁中 (HK)** UI switching and Tier 1–3 breakdown badges.
 
+## Security & Provenance Hardening
+- **Strict Hostname Authority Grading:** `evaluate_source_tier()` parses exact hostnames (blocking query/subdomain spoofing like `evil-hkma.gov.hk.attacker.com`).
+- **SSRF & OOM Protection:** Blocks private, loopback, link-local, CGNAT (`100.64.0.0/10`), unspecified (`::`), and IPv4-mapped IPv6 targets across redirects, with a 2 MiB streaming response cap.
+- **Deterministic Citation Grounding Audit:** Automatically verifies every inline `[N]` citation against retrieved sources (`citation_audit.grounding_ok`) and unifies matrix conflict counting across Demo and Live modes.
+
 ## Quick Start
-```powershell
-cd E:\03_Projects\VeriMesh
-.venv\Scripts\python.exe -m uvicorn src.app:app --reload --port 8000
+```bash
+git clone https://github.com/ruiouo/verimesh.git
+cd verimesh
+python -m venv .venv
+# Windows: .venv\Scripts\activate  |  macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn src.app:app --reload --port 8000
 ```
 Open `http://127.0.0.1:8000` in your browser.
 
 ## Run Automated Tests
-```powershell
-cd E:\03_Projects\VeriMesh
-.venv\Scripts\python.exe -m unittest discover -s tests -v
+```bash
+python -m unittest discover -s tests -v
 ```
 
 ## Run Standalone MCP Server
-```powershell
-cd E:\03_Projects\VeriMesh
-.venv\Scripts\python.exe -m src.mcp_server
+```bash
+python -m src.mcp_server
 ```

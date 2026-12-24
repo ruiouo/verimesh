@@ -70,16 +70,6 @@ class SearchResult:
     snippet: str
 
 
-def evaluate_source_tier(url: str) -> str:
-    """Classify a source URL into Tier 1 (Official), Tier 2 (Authoritative), or Tier 3."""
-    lower = url.lower()
-    if any(token in lower for token in TIER_1_DOMAINS):
-        return "Tier 1 (Official/Primary)"
-    if any(token in lower for token in TIER_2_DOMAINS):
-        return "Tier 2 (Authoritative)"
-    return "Tier 3 (Secondary/Web)"
-
-
 def _clean_html(html: str, max_chars: int = 8000) -> tuple[str, str]:
     soup = BeautifulSoup(html, "html.parser")
     title = soup.title.string.strip() if soup.title and soup.title.string else "Untitled"
@@ -94,13 +84,17 @@ def _clean_html(html: str, max_chars: int = 8000) -> tuple[str, str]:
     return title, text
 
 
+MAX_RESPONSE_BYTES = 2 * 1024 * 1024  # 2 MiB cap to prevent OOM on large/malicious payloads
+
 _BLOCKED_NETWORKS = (
     ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("100.64.0.0/10"),
     ipaddress.ip_network("127.0.0.0/8"),
     ipaddress.ip_network("169.254.0.0/16"),
     ipaddress.ip_network("172.16.0.0/12"),
     ipaddress.ip_network("192.168.0.0/16"),
     ipaddress.ip_network("0.0.0.0/8"),
+    ipaddress.ip_network("::/128"),
     ipaddress.ip_network("::1/128"),
     ipaddress.ip_network("fc00::/7"),
     ipaddress.ip_network("fe80::/10"),
@@ -108,7 +102,35 @@ _BLOCKED_NETWORKS = (
 
 
 def _is_blocked_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
-    return any(ip in net for net in _BLOCKED_NETWORKS) or ip.is_multicast
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        return _is_blocked_ip(ip.ipv4_mapped)
+    return (
+        any(ip in net for net in _BLOCKED_NETWORKS)
+        or ip.is_multicast
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_unspecified
+    )
+
+
+def evaluate_source_tier(url: str) -> str:
+    """Classify a source URL into Tier 1 (Official), Tier 2 (Authoritative), or Tier 3."""
+    try:
+        host = (urlparse(url).hostname or "").lower().rstrip(".")
+    except Exception:
+        return "Tier 3 (Secondary/Web)"
+    if not host:
+        return "Tier 3 (Secondary/Web)"
+
+    def _matches_domain(domain: str) -> bool:
+        d = domain.lstrip(".").lower()
+        return host == d or host.endswith("." + d)
+
+    if any(_matches_domain(d) for d in TIER_1_DOMAINS) or host.endswith((".gov", ".gov.hk", ".gov.uk", ".gov.sg", ".gov.cn")):
+        return "Tier 1 (Official/Primary)"
+    if any(_matches_domain(d) for d in TIER_2_DOMAINS):
+        return "Tier 2 (Authoritative)"
+    return "Tier 3 (Secondary/Web)"
 
 
 def is_safe_public_url(url: str) -> tuple[bool, str | None]:
@@ -161,30 +183,52 @@ async def fetch_page(url: str, timeout: float = 15.0, max_chars: int = 8000) -> 
             event_hooks={"request": [_check_request]},
             headers=DEFAULT_HEADERS, follow_redirects=True, timeout=timeout
         ) as client:
-            resp = await client.get(url)
-            resp.raise_for_status()
-            content_type = resp.headers.get("content-type", "").lower()
+            async with client.stream("GET", url) as resp:
+                resp.raise_for_status()
+                final_url = str(resp.url)
+                content_type = resp.headers.get("content-type", "").lower()
 
-            if "application/pdf" in content_type or url.lower().endswith(".pdf"):
-                return PageContent(
-                    url=str(resp.url),
-                    title=urlparse(str(resp.url)).path.rsplit("/", 1)[-1] or "PDF Document",
-                    text="[PDF document detected; direct HTML text extraction skipped.]",
-                )
+                if "application/pdf" in content_type or final_url.lower().endswith(".pdf"):
+                    return PageContent(
+                        url=final_url,
+                        title=urlparse(final_url).path.rsplit("/", 1)[-1] or "PDF Document",
+                        text="[PDF document detected; direct HTML text extraction skipped.]",
+                    )
 
-            if "application/json" in content_type:
-                try:
-                    pretty = json.dumps(resp.json(), ensure_ascii=False, indent=2)
-                except Exception:
-                    pretty = resp.text
-                return PageContent(
-                    url=str(resp.url),
-                    title=urlparse(str(resp.url)).netloc or "JSON Endpoint",
-                    text=pretty[:max_chars],
-                )
+                content_length = resp.headers.get("content-length")
+                if content_length and content_length.isdigit() and int(content_length) > MAX_RESPONSE_BYTES:
+                    return PageContent(
+                        url=final_url,
+                        title="",
+                        text="",
+                        error=f"Response too large ({content_length} bytes exceeds {MAX_RESPONSE_BYTES} byte limit)",
+                    )
 
-            title, text = _clean_html(resp.text, max_chars=max_chars)
-            return PageContent(url=str(resp.url), title=title, text=text)
+                chunks: list[bytes] = []
+                total = 0
+                async for chunk in resp.aiter_bytes():
+                    total += len(chunk)
+                    if total > MAX_RESPONSE_BYTES:
+                        chunks.append(chunk[: max(0, MAX_RESPONSE_BYTES - (total - len(chunk)))])
+                        break
+                    chunks.append(chunk)
+                raw_bytes = b"".join(chunks)
+                encoding = resp.encoding or "utf-8"
+                body_text = raw_bytes.decode(encoding, errors="replace")
+
+                if "application/json" in content_type:
+                    try:
+                        pretty = json.dumps(json.loads(body_text), ensure_ascii=False, indent=2)
+                    except Exception:
+                        pretty = body_text
+                    return PageContent(
+                        url=final_url,
+                        title=urlparse(final_url).netloc or "JSON Endpoint",
+                        text=pretty[:max_chars],
+                    )
+
+                title, text = _clean_html(body_text, max_chars=max_chars)
+                return PageContent(url=final_url, title=title, text=text)
     except Exception as exc:
         return PageContent(url=url, title="", text="", error=str(exc))
 
