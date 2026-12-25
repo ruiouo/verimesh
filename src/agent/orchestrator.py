@@ -75,11 +75,11 @@ When two or more sources disagree on a number, date, requirement, or interpretat
 2. Mark that row's `Agreement Status` column literally as `⚠️ Conflict` (NEVER `✅ Consensus` when refuting the user's premise) and briefly explain it in Conflict & Risk Callouts.
 3. Show both claims side-by-side with exact citations and Source Tiers (note date/scope cause if known).
 
-# Conciseness & Output Structure (Strict Markdown, target ≤ 350 words)
-Keep every section tight; do NOT repeat matrix facts verbatim in prose.
+# Conciseness & Output Structure (Strict Markdown, target ≤ 260 words)
+Be crisp and dense; never repeat matrix facts in prose; keep matrix to ≤ 4 rows.
 
 ## Executive Verdict
-1-2 sentences directly answering the question with overall confidence (**High / Medium / Low**) and inline citations [1][2].
+1-2 sentences directly answering the question with confidence (**High / Medium / Low**) and inline [1][2].
 
 ## Multi-Source Verification Matrix
 | Claim / Key Dimension | Verified Finding | Agreement Status | Confidence | Sources |
@@ -87,10 +87,10 @@ Keep every section tight; do NOT repeat matrix facts verbatim in prose.
 | *(Core point)* | *(Concise fact + citation)* | ✅ Consensus / ⚠️ Conflict / ❓ Unverified | High / Med / Low | [1], [2] |
 
 ## Conflict & Risk Callouts
-1-2 short bullets on conflicts/scope mismatches, or: "No material factual conflicts detected across retrieved sources."
+1 short bullet on conflicts/gaps, or: "No material factual conflicts detected."
 
 ## Actionable Follow-up Recommendations
-1-2 concise next steps (skip filler when Unverified).
+1 concise bullet (omit when Unverified).
 
 ## Source Provenance Log
 - **[1]** Title — *Tier X* — URL"""
@@ -241,33 +241,63 @@ def _audit_citations(report_markdown: str, source_count: int) -> dict[str, Any]:
     }
 
 
-def _extract_relevant_excerpt(text: str, topic: str, max_chars: int = 2400) -> str:
-    """Keep document lead plus highest-overlap chunks so long statutory pages do not hide key clauses."""
+def _split_topic_slots(topic: str) -> list[list[str]]:
+    """Split multi-clause questions into entity-term slots so secondary sub-questions get excerpt budget."""
+    parts = [p.strip() for p in re.split(r"\b(?:and|or)\b|[;,；，、]", topic, flags=re.IGNORECASE) if p.strip()]
+    slots: list[list[str]] = []
+    for part in parts:
+        terms = extract_entity_terms(part)
+        if terms:
+            slots.append(terms)
+    if not slots:
+        full = extract_entity_terms(topic)
+        return [full] if full else []
+    return slots[:3]
+
+
+def _extract_relevant_excerpt(text: str, topic: str, max_chars: int = 1800) -> str:
+    """Keep document lead plus top-scoring chunks balanced across sub-question slots."""
     clean = (text or "").strip()
     if len(clean) <= max_chars:
         return clean
-    terms = {
-        tok
-        for tok in re.findall(r"[A-Za-z0-9.%]{2,}|[\u4e00-\u9fff]{2,}", topic.lower())
-        if tok not in {"the", "and", "for", "with", "under", "after", "when", "what", "whether", "from", "that", "this", "does", "can", "into", "hong", "kong"}
-    }
     chunk_size = 600
     chunks = [clean[i : i + chunk_size] for i in range(0, len(clean), chunk_size)]
-    if not terms or len(chunks) <= 1:
+    if len(chunks) <= 1:
         return clean[:max_chars]
 
-    # Always keep the first chunk for title/context, then add highest-scoring chunks in reading order.
     budget = max(1, max_chars // chunk_size)
-    ranked = sorted(
-        range(1, len(chunks)),
-        key=lambda idx: (
-            sum(t in chunks[idx].lower() for t in terms)
-            + (1 if re.search(r"(?:hk\$|rmb|\d+\s*(?:million|%)|prohibit|may\s+not|cannot)", chunks[idx], re.IGNORECASE) else 0)
-            - (3 if chunks[idx].count("....") >= 3 else 0)  # De-prioritize PDF table-of-contents chunks
-        ),
-        reverse=True,
-    )
-    chosen = sorted([0] + ranked[: budget - 1])
+    chosen: list[int] = [0]
+    slots = _split_topic_slots(topic)
+    if not slots:
+        return clean[:max_chars]
+
+    def _score_chunk(idx: int, terms: list[str]) -> float:
+        low = chunks[idx].lower()
+        hits = sum(1 for t in terms if t in low)
+        bonus = 1 if re.search(r"(?:hk\$|rmb|\d+\s*(?:million|%)|prohibit|may\s+not|cannot|voluntary|pre-transition)", low) else 0
+        toc_penalty = 3 if low.count("....") >= 3 else 0
+        return hits + bonus - toc_penalty
+
+    # Give each sub-question slot a fair turn picking its best unseen chunk before filling any leftover budget.
+    for slot_terms in slots:
+        if len(chosen) >= budget:
+            break
+        candidates = [idx for idx in range(1, len(chunks)) if idx not in chosen]
+        if not candidates:
+            break
+        best = max(candidates, key=lambda idx: _score_chunk(idx, slot_terms))
+        if _score_chunk(best, slot_terms) > 0:
+            chosen.append(best)
+
+    all_terms = list(dict.fromkeys(t for s in slots for t in s))
+    while len(chosen) < budget:
+        candidates = [idx for idx in range(1, len(chunks)) if idx not in chosen]
+        if not candidates:
+            break
+        best = max(candidates, key=lambda idx: _score_chunk(idx, all_terms))
+        chosen.append(best)
+
+    chosen.sort()
     return "\n...\n".join(chunks[idx].strip() for idx in chosen)[:max_chars]
 
 
@@ -322,16 +352,33 @@ def _select_drilldown_links(
         entity_hits = sum(3 for t in entity_terms if t in combined)
         hint_hits = sum(1 for h in _RULE_LINK_HINTS if h in combined)
         pdf_bonus = 4 if is_pdf else 0
-        score = entity_hits + hint_hits + pdf_bonus
+        faq_bonus = 3 if ("faq" in combined or "frequently asked" in combined) else 0
+        score = entity_hits + hint_hits + pdf_bonus + faq_bonus
         if score >= 3 or (is_pdf and hint_hits >= 1):
             scored.append((score, url))
     scored.sort(key=lambda item: item[0], reverse=True)
-    picked: list[str] = []
+    if pdf_only or max_links < 2:
+        picked: list[str] = []
+        for _, url in scored:
+            if url not in seen_urls and url not in picked:
+                picked.append(url)
+                if len(picked) >= max_links:
+                    break
+        return picked
+
+    # Reserve 1 slot for top HTML FAQ/guide page and 1 slot for top PDF so PDFs never starve FAQs.
+    html_picks = [u for _, u in scored if not u.lower().split("?", 1)[0].endswith(".pdf") and u not in seen_urls]
+    pdf_picks = [u for _, u in scored if u.lower().split("?", 1)[0].endswith(".pdf") and u not in seen_urls]
+    picked = []
+    if html_picks:
+        picked.append(html_picks[0])
+    if pdf_picks and len(picked) < max_links:
+        picked.append(pdf_picks[0])
     for _, url in scored:
+        if len(picked) >= max_links:
+            break
         if url not in seen_urls and url not in picked:
             picked.append(url)
-            if len(picked) >= max_links:
-                break
     return picked
 
 
@@ -562,7 +609,7 @@ class MultiAgentResearcher:
             if needs_drill:
                 drill_urls.extend(_select_drilldown_links(p, entity_terms, seen_urls, max_links=2))
                 seen_urls.update(drill_urls)
-        drill_urls = drill_urls[:3]
+        drill_urls = drill_urls[:2]
         if drill_urls:
             yield (
                 "stage",
@@ -908,13 +955,14 @@ class MultiAgentResearcher:
 
         evidence = "\n\n---\n\n".join(
             f"[{idx}] {p.title} ({source_tiers.get(p.url) or evaluate_source_tier(p.url)}) — {p.url}\n"
-            f"{_extract_relevant_excerpt(p.text, topic, max_chars=2400)}"
+            f"{_extract_relevant_excerpt(p.text, topic, max_chars=1800)}"
             for idx, p in enumerate(pages, start=1)
         )
         return await self.llm.generate(
             system_prompt=VERIFIER_SYSTEM_PROMPT,
             user_prompt=f"Topic: {topic}\n\nRetrieved Evidence:\n{evidence}",
             temperature=0.2,
+            max_tokens=650,
         )
 
     async def _repair_citations(

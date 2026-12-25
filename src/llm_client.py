@@ -56,16 +56,30 @@ class UnifiedLLMClient:
         self.total_usage["completion_tokens"] += c
         self.total_usage["total_tokens"] += t
 
-    async def generate(self, system_prompt: str, user_prompt: str, temperature: float = 0.3) -> str:
+    async def generate(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        temperature: float = 0.3,
+        max_tokens: int | None = None,
+    ) -> str:
         """Generate a response from the configured LLM provider."""
         if self.provider in ("deepseek", "openai_compatible"):
-            return await self._generate_openai_compatible(system_prompt, user_prompt, temperature)
+            return await self._generate_openai_compatible(
+                system_prompt, user_prompt, temperature, max_tokens=max_tokens
+            )
         if self.provider == "gemini":
-            return await self._generate_gemini(system_prompt, user_prompt, temperature)
+            return await self._generate_gemini(
+                system_prompt, user_prompt, temperature, max_tokens=max_tokens
+            )
         raise ValueError(f"Provider '{self.provider}' does not invoke a remote LLM directly.")
 
     async def _generate_openai_compatible(
-        self, system_prompt: str, user_prompt: str, temperature: float
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        temperature: float,
+        max_tokens: int | None = None,
     ) -> str:
         from openai import AsyncOpenAI
 
@@ -88,18 +102,21 @@ class UnifiedLLMClient:
         base_url = self.base_url or default_base
         model = self.model or default_model
 
+        req_kwargs = {
+            "model": model,
+            "temperature": temperature,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+        }
+        if max_tokens is not None:
+            req_kwargs["max_tokens"] = max_tokens
         async with AsyncOpenAI(
             api_key=api_key, base_url=base_url, timeout=45, max_retries=0,
             http_client=httpx.AsyncClient(follow_redirects=False),
         ) as client:
-            response = await client.chat.completions.create(
-                model=model,
-                temperature=temperature,
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
-                ],
-            )
+            response = await client.chat.completions.create(**req_kwargs)
         usage = getattr(response, "usage", None)
         if usage is not None:
             self._record_usage(
@@ -109,7 +126,13 @@ class UnifiedLLMClient:
             )
         return (response.choices[0].message.content or "").strip()
 
-    async def _generate_gemini(self, system_prompt: str, user_prompt: str, temperature: float) -> str:
+    async def _generate_gemini(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        temperature: float,
+        max_tokens: int | None = None,
+    ) -> str:
         from google import genai
         from google.genai import types
 
@@ -119,13 +142,13 @@ class UnifiedLLMClient:
 
         model = self.model or os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
         client = genai.Client(api_key=api_key)
+        cfg_kwargs = {"system_instruction": system_prompt, "temperature": temperature}
+        if max_tokens is not None:
+            cfg_kwargs["max_output_tokens"] = max_tokens
         response = await asyncio.wait_for(client.aio.models.generate_content(
             model=model,
             contents=user_prompt,
-            config=types.GenerateContentConfig(
-                system_instruction=system_prompt,
-                temperature=temperature,
-            ),
+            config=types.GenerateContentConfig(**cfg_kwargs),
         ), timeout=45)
         meta = getattr(response, "usage_metadata", None)
         if meta is not None:

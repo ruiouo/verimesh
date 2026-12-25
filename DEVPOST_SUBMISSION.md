@@ -21,10 +21,10 @@ VeriMesh is an open, inspectable **multi-source verification & conflict-auditing
 5. **Security & Provenance Hardening:** Enforces strict hostname-verified authority grading (anti-spoofing), SSRF guards (including IPv4-mapped IPv6 and CGNAT blocking across redirects) with a 2 MiB streaming response cap, bounded `pypdf` extraction + `<main>`-scoped Tier 1 PDF/sub-page drilldown, XSS-safe link rendering, matrix-column conflict counting, citation grounding repair/downgrade banners (`citation_audit.grounding_ok`), and exact API `token_usage` reporting.
 
 ## Verified Blind Benchmark (Closed-World, `deepseek-chat`)
-On 8 Hong Kong regulatory cases (5 conflict traps + 3 consensus controls, `eval/blind_benchmark.json`) with identical Tier 1 seed URLs and equal closed-world rules (`eval/results/final_urls_comparison.md`):
-- **Fact recall:** `13/16 (81.2%)` automated / `12/16 (75.0%)` strict manual audit vs. `4/16` automated / `1/16` manual for a single-pass baseline (`26` vs. `9` Tier 1 sources fetched via automatic PDF/sub-page drilldown).
-- **Reliability & grounding:** `8/8` `grounding_ok` (vs. `6/8`), `0` out-of-range citations, `0` memory leaks, `0/3` false-positive conflicts, and `2/5` conflict recall (vs. `0/5`).
-- **Cost & latency trade-off:** `9.14s` p50 (vs. `2.22s`) and `25,872` total tokens (vs. `8,113`), or **`2,156` tokens per strictly verified manual fact** (vs. `8,113` — **3.8× more token-efficient per verified fact**).
+On 8 Hong Kong regulatory cases (5 conflict traps + 3 consensus controls, `eval/blind_benchmark.json`) with identical Tier 1 seed URLs, equal closed-world rules, and cold fetch cache (`eval/results/perf_urls_comparison.md`):
+- **Fact recall:** `12/16 (75.0%)` vs. `4/16 (25.0%)` for a single-pass baseline (`25` vs. `9` Tier 1 sources fetched via automatic FAQ + PDF drilldown).
+- **Reliability & grounding:** `8/8` `grounding_ok`, `0` out-of-range citations, `0` memory leaks, `0/3` false-positive conflicts, and `3/5` conflict recall (vs. `1/5`).
+- **Cost & latency trade-off:** `7.19s` cold p50 (`3.14s` warm cache on `new_cies`, `3.25×` speedup from 15-min TTL LRU + keep-alive pooling) vs. `2.53s` baseline; `21,374` total tokens vs. `8,140`, or **`1,781` tokens per verified fact** (vs. `2,035` baseline).
 - **Search limitation note:** Without an API search key (`TAVILY_API_KEY`), free scraping in bot-challenged regions returns `0` Tier 1 direct URLs (`search_v5`: `3/16` vs. `0/16`, `0` memory leaks, `8/8` grounding OK). Optional `TAVILY_API_KEY` support is built in.
 
 ## Demo Transparency & Accessibility Note

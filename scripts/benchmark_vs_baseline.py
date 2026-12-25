@@ -24,7 +24,7 @@ if str(ROOT) not in sys.path:
 
 from src.agent.orchestrator import MultiAgentResearcher, _audit_citations, _count_conflicts
 from src.llm_client import UnifiedLLMClient
-from src.skills.web_research import evaluate_source_tier, fetch_pages, search_web_resilient
+from src.skills.web_research import clear_fetch_cache, evaluate_source_tier, fetch_pages, search_web_resilient
 
 BENCHMARK_PATH = ROOT / "eval" / "blind_benchmark.json"
 OUT_DIR = ROOT / "eval" / "results"
@@ -351,10 +351,12 @@ async def main() -> int:
             "expect_conflict": bool(case["expect_conflict"]),
         }
         try:
+            clear_fetch_cache()
             entry["baseline"] = await run_baseline(case, llm, args.mode)
         except Exception as exc:
             entry["baseline"] = {"error": str(exc)}
         try:
+            clear_fetch_cache()
             entry["verimesh"] = await run_verimesh(case, args.provider, args.model, args.mode)
         except Exception as exc:
             entry["verimesh"] = {"error": str(exc)}

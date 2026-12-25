@@ -9,7 +9,10 @@ import json
 import os
 import socket
 import re
+import time
+import weakref
 import xml.etree.ElementTree as ET
+from collections import OrderedDict
 from itertools import zip_longest
 from dataclasses import dataclass
 from urllib.parse import parse_qs, quote_plus, unquote, urljoin, urlparse
@@ -184,6 +187,55 @@ def _clean_html(html: str, max_chars: int = 8000) -> tuple[str, str]:
 
 
 MAX_RESPONSE_BYTES = 2 * 1024 * 1024  # 2 MiB cap to prevent OOM on large/malicious payloads
+FETCH_CACHE_TTL_SECONDS = 900.0  # 15 minutes
+FETCH_CACHE_MAX_ENTRIES = 64
+
+_FETCH_CACHE: OrderedDict[tuple[str, int], tuple[float, PageContent]] = OrderedDict()
+_SHARED_CLIENTS: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, httpx.AsyncClient] = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def clear_fetch_cache() -> None:
+    """Clear in-memory page/PDF cache (useful for cold benchmarks and tests)."""
+    _FETCH_CACHE.clear()
+
+
+def _get_cached_page(url: str, max_chars: int) -> PageContent | None:
+    key = (url, max_chars)
+    entry = _FETCH_CACHE.get(key)
+    if entry is None:
+        return None
+    ts, page = entry
+    if time.monotonic() - ts > FETCH_CACHE_TTL_SECONDS:
+        _FETCH_CACHE.pop(key, None)
+        return None
+    _FETCH_CACHE.move_to_end(key)
+    return page
+
+
+def _store_cached_page(url: str, max_chars: int, page: PageContent) -> None:
+    if page.error or not page.text:
+        return
+    key = (url, max_chars)
+    _FETCH_CACHE[key] = (time.monotonic(), page)
+    _FETCH_CACHE.move_to_end(key)
+    while len(_FETCH_CACHE) > FETCH_CACHE_MAX_ENTRIES:
+        _FETCH_CACHE.popitem(last=False)
+
+
+def _get_shared_client() -> httpx.AsyncClient:
+    """Reuse a keep-alive AsyncClient per event loop to avoid repeated TLS handshakes."""
+    loop = asyncio.get_running_loop()
+    client = _SHARED_CLIENTS.get(loop)
+    if client is None or client.is_closed:
+        client = httpx.AsyncClient(
+            event_hooks={"request": [_check_request]},
+            follow_redirects=True,
+            limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+        )
+        _SHARED_CLIENTS[loop] = client
+    return client
 
 _BLOCKED_NETWORKS = (
     ipaddress.ip_network("10.0.0.0/8"),
@@ -288,88 +340,94 @@ def _extract_pdf_text(raw_bytes: bytes, max_chars: int = 8000) -> str:
     return "\n\n".join(parts)[:max_chars].strip()
 
 
-async def fetch_page(url: str, timeout: float = 15.0, max_chars: int = 8000) -> PageContent:
-    """Fetch a single public web page, PDF, or JSON endpoint and extract clean readable text."""
+async def fetch_page(url: str, timeout: float = 8.0, max_chars: int = 8000) -> PageContent:
+    """Fetch a single public web page, PDF, or JSON endpoint with keep-alive pooling & TTL cache."""
     safe, reason = await asyncio.to_thread(is_safe_public_url, url)
     if not safe:
         return PageContent(url=url, title="", text="", error=reason or "Blocked URL")
     if is_news_redirect(url):
         return PageContent(url, "", "", "Google News redirect")
+    cached = _get_cached_page(url, max_chars)
+    if cached is not None:
+        return cached
     try:
-        async with httpx.AsyncClient(
-            event_hooks={"request": [_check_request]},
-            headers=_headers_for_url(url), follow_redirects=True, timeout=timeout
-        ) as client:
-            async with client.stream("GET", url) as resp:
-                resp.raise_for_status()
-                final_url = str(resp.url)
-                content_type = resp.headers.get("content-type", "").lower()
+        client = _get_shared_client()
+        async with client.stream("GET", url, headers=_headers_for_url(url), timeout=timeout) as resp:
+            resp.raise_for_status()
+            final_url = str(resp.url)
+            content_type = resp.headers.get("content-type", "").lower()
 
-                content_length = resp.headers.get("content-length")
-                if content_length and content_length.isdigit() and int(content_length) > MAX_RESPONSE_BYTES:
+            content_length = resp.headers.get("content-length")
+            if content_length and content_length.isdigit() and int(content_length) > MAX_RESPONSE_BYTES:
+                return PageContent(
+                    url=final_url,
+                    title="",
+                    text="",
+                    error=f"Response too large ({content_length} bytes exceeds {MAX_RESPONSE_BYTES} byte limit)",
+                )
+
+            chunks: list[bytes] = []
+            total = 0
+            truncated = False
+            async for chunk in resp.aiter_bytes():
+                total += len(chunk)
+                if total > MAX_RESPONSE_BYTES:
+                    chunks.append(chunk[: max(0, MAX_RESPONSE_BYTES - (total - len(chunk)))])
+                    truncated = True
+                    break
+                chunks.append(chunk)
+            raw_bytes = b"".join(chunks)
+
+            if "application/pdf" in content_type or final_url.lower().split("?", 1)[0].endswith(".pdf"):
+                pdf_title = urlparse(final_url).path.rsplit("/", 1)[-1] or "PDF Document"
+                if truncated:
                     return PageContent(
                         url=final_url,
-                        title="",
+                        title=pdf_title,
                         text="",
-                        error=f"Response too large ({content_length} bytes exceeds {MAX_RESPONSE_BYTES} byte limit)",
+                        error="PDF text extraction failed (response exceeded 2 MiB limit)",
                     )
-
-                chunks: list[bytes] = []
-                total = 0
-                truncated = False
-                async for chunk in resp.aiter_bytes():
-                    total += len(chunk)
-                    if total > MAX_RESPONSE_BYTES:
-                        chunks.append(chunk[: max(0, MAX_RESPONSE_BYTES - (total - len(chunk)))])
-                        truncated = True
-                        break
-                    chunks.append(chunk)
-                raw_bytes = b"".join(chunks)
-
-                if "application/pdf" in content_type or final_url.lower().split("?", 1)[0].endswith(".pdf"):
-                    pdf_title = urlparse(final_url).path.rsplit("/", 1)[-1] or "PDF Document"
-                    if truncated:
-                        return PageContent(
-                            url=final_url,
-                            title=pdf_title,
-                            text="",
-                            error="PDF text extraction failed (response exceeded 2 MiB limit)",
-                        )
-                    try:
-                        extracted = await asyncio.to_thread(_extract_pdf_text, raw_bytes, max_chars)
-                    except Exception:
-                        return PageContent(
-                            url=final_url,
-                            title=pdf_title,
-                            text="",
-                            error="PDF text extraction failed",
-                        )
-                    if not extracted:
-                        return PageContent(
-                            url=final_url,
-                            title=pdf_title,
-                            text="",
-                            error="PDF text extraction failed",
-                        )
-                    return PageContent(url=final_url, title=pdf_title, text=extracted)
-
-                encoding = resp.encoding or "utf-8"
-                body_text = raw_bytes.decode(encoding, errors="replace")
-
-                if "application/json" in content_type:
-                    try:
-                        pretty = json.dumps(json.loads(body_text), ensure_ascii=False, indent=2)
-                    except Exception:
-                        pretty = body_text
+                try:
+                    extracted = await asyncio.to_thread(_extract_pdf_text, raw_bytes, max_chars)
+                except Exception:
                     return PageContent(
                         url=final_url,
-                        title=urlparse(final_url).netloc or "JSON Endpoint",
-                        text=pretty[:max_chars],
+                        title=pdf_title,
+                        text="",
+                        error="PDF text extraction failed",
                     )
+                if not extracted:
+                    return PageContent(
+                        url=final_url,
+                        title=pdf_title,
+                        text="",
+                        error="PDF text extraction failed",
+                    )
+                page = PageContent(url=final_url, title=pdf_title, text=extracted)
+                _store_cached_page(url, max_chars, page)
+                return page
 
-                title, text = _clean_html(body_text, max_chars=max_chars)
-                links = _extract_same_domain_links(body_text, final_url)
-                return PageContent(url=final_url, title=title, text=text, links=links)
+            encoding = resp.encoding or "utf-8"
+            body_text = raw_bytes.decode(encoding, errors="replace")
+
+            if "application/json" in content_type:
+                try:
+                    pretty = json.dumps(json.loads(body_text), ensure_ascii=False, indent=2)
+                except Exception:
+                    pretty = body_text
+                page = PageContent(
+                    url=final_url,
+                    title=urlparse(final_url).netloc or "JSON Endpoint",
+                    text=pretty[:max_chars],
+                )
+                _store_cached_page(url, max_chars, page)
+                return page
+
+            title, text = _clean_html(body_text, max_chars=max_chars)
+            links = _extract_same_domain_links(body_text, final_url)
+            page = PageContent(url=final_url, title=title, text=text, links=links)
+            _store_cached_page(url, max_chars, page)
+            return page
     except Exception as exc:
         return PageContent(url=url, title="", text="", error=str(exc))
 

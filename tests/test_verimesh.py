@@ -545,6 +545,67 @@ class VeriMeshTestSuite(unittest.TestCase):
         )
         self.assertEqual(cap_hits, 1)
 
+    def test_fetch_page_ttl_cache_and_clear(self) -> None:
+        from unittest.mock import patch
+        import httpx
+        from src.skills.web_research import clear_fetch_cache, fetch_page
+
+        calls = 0
+
+        async def ok_html(self, request, **kwargs):
+            nonlocal calls
+            calls += 1
+            return httpx.Response(
+                200,
+                headers={"content-type": "text/html"},
+                content=b"<html><title>Cached</title><body><p>Stablecoin official text.</p></body></html>",
+                request=request,
+            )
+
+        clear_fetch_cache()
+        with patch("src.skills.web_research.is_safe_public_url", return_value=(True, None)):
+            with patch.object(httpx.AsyncClient, "send", ok_html):
+                p1 = asyncio.run(fetch_page("https://cache-test.example.org/doc"))
+                p2 = asyncio.run(fetch_page("https://cache-test.example.org/doc"))
+        self.assertEqual(calls, 1)
+        self.assertEqual(p1.text, p2.text)
+        clear_fetch_cache()
+
+    def test_extract_relevant_excerpt_slotted_subquestions(self) -> None:
+        from src.agent.orchestrator import _extract_relevant_excerpt
+
+        doc = (
+            "Header intro. " * 20
+            + "Filler section. " * 120
+            + "Clause A: minimum paid-up share capital is HK$25 million. "
+            + "Filler section. " * 180
+            + "Clause B: licensees may not pay interest to stablecoin holders."
+        )
+        excerpt = _extract_relevant_excerpt(
+            doc, "Verify paid-up capital requirement and interest payment prohibition", max_chars=1800
+        )
+        self.assertIn("HK$25 million", excerpt)
+        self.assertIn("may not pay interest", excerpt)
+        self.assertLessEqual(len(excerpt), 1800)
+
+    def test_select_drilldown_links_reserves_html_and_pdf(self) -> None:
+        from src.agent.orchestrator import _select_drilldown_links
+        from src.skills.web_research import PageContent
+
+        page = PageContent(
+            url="https://www.hkma.gov.hk/portal/",
+            title="Portal",
+            text="Overview",
+            links=[
+                {"url": "https://www.hkma.gov.hk/a.pdf", "text": "Quota rules PDF 1"},
+                {"url": "https://www.hkma.gov.hk/b.pdf", "text": "Quota rules PDF 2"},
+                {"url": "https://www.hkma.gov.hk/wmc-faq/", "text": "Frequently Asked Questions FAQ"},
+            ],
+        )
+        picked = _select_drilldown_links(page, ["quota"], {page.url}, max_links=2)
+        self.assertIn("https://www.hkma.gov.hk/wmc-faq/", picked)
+        self.assertTrue(any(u.endswith(".pdf") for u in picked))
+
 
 if __name__ == "__main__":
     unittest.main()
