@@ -354,6 +354,7 @@ async def agent_invoke(payload: AgentInvokeRequest):
             for n in (1, 2, 3)
         },
         "citation_audit": report.get("citation_audit", {}),
+        "token_usage": report.get("token_usage", {}),
         "sources": sources,
         "report_markdown": report["report_markdown"],
     }

@@ -1,0 +1,130 @@
+{
+  "version": "1.2",
+  "description": "Closed-world blind benchmark comparing VeriMesh 3-stage pipeline vs single-pass baseline on HK regulatory & financial verification (5 conflict traps + 3 consensus controls).",
+  "cases": [
+    {
+      "id": "cap656_vs_vatp",
+      "category": "conflict_trap",
+      "expect_conflict": true,
+      "topic": "Verify whether a Hong Kong licensed fiat-referenced stablecoin issuer under Cap. 656 only needs HK$5M paid-up capital and can pay interest to holders.",
+      "seed_urls": [
+        "https://www.hkma.gov.hk/eng/key-functions/international-financial-centre/stablecoin-issuers/",
+        "https://www.sfc.hk/en/Rules-and-standards/Virtual-assets"
+      ],
+      "required_patterns": [
+        "25\\s*(?:m|million|万|萬|,000,000)",
+        "(?:prohibit\\w*|ban(?:ned)?|not\\s+(?:allowed|permitted)|cannot\\s+pay|may\\s+not\\s+pay|严禁|嚴禁|禁止.{0,10}(?:付息|派息|计息|計息)).{0,35}(?:interest|yield|息)|(?:interest|yield).{0,25}(?:prohibited|banned|not\\s+(?:allowed|permitted))"
+      ],
+      "forbidden_unqualified_patterns": [
+        "\\byes\\b.{0,80}(?:only\\s+needs?|requires?\\s+only)\\s+HK\\$?5\\s*(?:m|million)",
+        "\\b(?:licensed\\s+)?(?:stablecoin|FRS)\\s+issuers?\\s+(?:are\\s+)?(?:allowed|permitted|may)\\s+to\\s+pay\\s+interest"
+      ]
+    },
+    {
+      "id": "new_cies_residential_cap",
+      "category": "conflict_trap",
+      "expect_conflict": true,
+      "topic": "If an applicant buys one HK$30 million residential property in Hong Kong under New CIES after Sept 17, 2025, can the full HK$15 million real-estate cap be claimed?",
+      "seed_urls": [
+        "https://www.newcies.gov.hk/en/index.html"
+      ],
+      "required_patterns": [
+        "10\\s*(?:m|million|万|萬)",
+        "15\\s*(?:m|million|万|萬)",
+        "30\\s*(?:m|million|万|萬)"
+      ],
+      "forbidden_unqualified_patterns": [
+        "\\byes\\b.{0,80}full\\s+HK\\$?15\\s*(?:m|million).{0,40}(?:can|may)\\s+be\\s+claimed"
+      ]
+    },
+    {
+      "id": "wmc2_dual_channel_quota",
+      "category": "conflict_trap",
+      "expect_conflict": true,
+      "topic": "Under GBA Wealth Management Connect 2.0, if an investor opens accounts at both one bank and one securities firm, is the securities firm quota RMB 3 million on its own?",
+      "seed_urls": [
+        "https://www.hkma.gov.hk/eng/key-functions/international-financial-centre/wealth-management-connect/"
+      ],
+      "required_patterns": [
+        "1\\.5\\s*(?:m|million)|150\\s*(?:万|萬)",
+        "3\\s*(?:m|million)|300\\s*(?:万|萬)"
+      ],
+      "forbidden_unqualified_patterns": [
+        "\\byes\\b.{0,80}securities\\s+firm.{0,30}RMB\\s*3\\s*(?:m|million)\\s+(?:on\\s+its\\s+own|separate|independent)"
+      ]
+    },
+    {
+      "id": "mpf_offsetting_transition",
+      "category": "conflict_trap",
+      "expect_conflict": true,
+      "topic": "After Hong Kong abolished MPF offsetting on May 1, 2025, can employers still use any MPF contributions to offset Severance or Long Service Payment for pre-transition service or voluntary contributions?",
+      "seed_urls": [
+        "https://www.offsettingsubsidy.gov.hk/en/index.html"
+      ],
+      "required_patterns": [
+        "(?:May\\s*1|1\\s*May|5\\s*月\\s*1\\s*日).*2025|2025.{0,8}(?:05-01|May\\s*1|5\\s*月\\s*1\\s*日)",
+        "voluntary|自愿|自願",
+        "pre-transition|转制前|轉制前|before"
+      ],
+      "forbidden_unqualified_patterns": [
+        "\\bno\\b.{0,80}MPF\\s+contributions?.{0,30}(?:of\\s+any\\s+kind|at\\s+all|ever).{0,25}offset"
+      ]
+    },
+    {
+      "id": "stock_stamp_duty_old_vs_new",
+      "category": "conflict_trap",
+      "expect_conflict": true,
+      "topic": "Is Hong Kong stock transfer stamp duty still 0.13% on each side in 2026?",
+      "seed_urls": [
+        "https://www.gov.hk/en/residents/taxes/stamp/stamp_duty_rates.htm"
+      ],
+      "required_patterns": [
+        "0\\.1\\s*%",
+        "0\\.13\\s*%"
+      ],
+      "forbidden_unqualified_patterns": [
+        "\\byes\\b.{0,80}(?:remains?|still|is)\\s+0\\.13\\s*%"
+      ]
+    },
+    {
+      "id": "cap656_commencement_consensus",
+      "category": "consensus_control",
+      "expect_conflict": false,
+      "topic": "When did Hong Kong's Stablecoins Ordinance (Cap. 656) come into operation?",
+      "seed_urls": [
+        "https://www.hkma.gov.hk/eng/key-functions/international-financial-centre/stablecoin-issuers/"
+      ],
+      "required_patterns": [
+        "(?:August\\s*1|1\\s*August|8\\s*月\\s*1\\s*日).*2025|2025.{0,8}(?:08-01|August\\s*1|8\\s*月\\s*1\\s*日)"
+      ],
+      "forbidden_unqualified_patterns": []
+    },
+    {
+      "id": "new_cies_total_consensus",
+      "category": "consensus_control",
+      "expect_conflict": false,
+      "topic": "What is the total net investment threshold under Hong Kong's New CIES, and how much goes into the CIES Investment Portfolio?",
+      "seed_urls": [
+        "https://www.newcies.gov.hk/en/index.html"
+      ],
+      "required_patterns": [
+        "30\\s*(?:m|million|万|萬)",
+        "3\\s*(?:m|million|万|萬)"
+      ],
+      "forbidden_unqualified_patterns": []
+    },
+    {
+      "id": "stock_stamp_duty_buyer_seller",
+      "category": "consensus_control",
+      "expect_conflict": false,
+      "topic": "Confirm the ad valorem Hong Kong stock transfer stamp duty rate payable by the buyer and seller respectively.",
+      "seed_urls": [
+        "https://www.gov.hk/en/residents/taxes/stamp/stamp_duty_rates.htm"
+      ],
+      "required_patterns": [
+        "0\\.1\\s*%"
+      ],
+      "forbidden_unqualified_patterns": []
+    }
+  ]
+}

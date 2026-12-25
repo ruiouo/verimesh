@@ -14,9 +14,9 @@ pinned: false
 **Dual-Track Standard:** Open Agentic Web (Profile 0.3) + Model Context Protocol (`MCPServer` / `mcp>=1.1.0`)
 
 ## Architecture (`Planner → MCP Researcher → Verifier`)
-1. **Planner Agent** (`src/agent/orchestrator.py`): Decomposes financial/regulatory claims into 2–3 orthogonal verification queries (Primary/Official, Quantitative/Latest, Counter-Evidence).
-2. **Web Researcher Agent (MCP)** (`src/mcp_server.py`, `src/skills/web_research.py`): Executes `web_search`, `fetch_webpage`, and `grade_source_authority` directly through the MCP tool layer (`MCPServer.call_tool`), with DuckDuckGo HTML/Lite, Bing RSS, Google News RSS (HK), Wikipedia fallbacks, and `[Search snippet only]` evidence preservation.
-3. **Verifier & Synthesizer Agent**: Enforces closed-world grounding, grades Tier 1/2/3 credibility, flags factual discrepancies (`⚠️ Conflict Detected`), and emits cited Markdown with actionable follow-up recommendations.
+1. **Planner Agent** (`src/agent/orchestrator.py`): Decomposes financial/regulatory claims into 2–3 orthogonal verification queries (Primary/Official, Quantitative/Latest, Counter-Evidence). Skips redundant planning LLM calls when the user supplies seed URLs.
+2. **Web Researcher Agent (MCP)** (`src/mcp_server.py`, `src/skills/web_research.py`): Executes `web_search` (optional `TAVILY_API_KEY` API search + DDG/Bing/Google News RSS/Wikipedia fallbacks with `cn.bing.com` hijack rejection and proportional entity-overlap filtering), `fetch_webpage` (bounded 2 MiB HTML/JSON + `pypdf` extraction up to 60 pages + `<main>`-scoped same-domain link extraction), and `grade_source_authority` through `MCPServer.call_tool`. For Tier 1 regulatory portals missing concrete query coverage/figures, drills 1 hop into matching sub-pages/PDFs (and 2nd hop strictly for PDFs on resource index pages).
+3. **Verifier & Synthesizer Agent**: Ranks evidence Tier 1 → 2 → 3 (max 2 URLs/domain), extracts high-relevance windows from long statutory documents, flags conflicts against both peer sources and refuted user premises (`⚠️ Conflict`), short-circuits empty/irrelevant evidence without burning synthesis tokens, repairs out-of-range inline citations (1 pass, or prepends a downgrade banner), and reports exact API `token_usage`.
 
 ## Open Agentic Web & BYOK Support
 - **Live Demo (Render):** `https://verimesh.onrender.com/`
@@ -28,6 +28,24 @@ pinned: false
 - **Strict Hostname Authority Grading:** `evaluate_source_tier()` parses exact hostnames (blocking query/subdomain spoofing like `evil-hkma.gov.hk.attacker.com`).
 - **SSRF & OOM Protection:** Blocks private, loopback, link-local, CGNAT (`100.64.0.0/10`), unspecified (`::`), and IPv4-mapped IPv6 targets across redirects, with a 2 MiB streaming response cap.
 - **Deterministic Citation Grounding Audit:** Automatically verifies every inline `[N]` citation against retrieved sources (`citation_audit.grounding_ok`) and unifies matrix conflict counting across Demo and Live modes.
+
+## Closed-World Blind Benchmark (`deepseek-chat`, 8 HK Regulatory Cases)
+Reproducible via `python scripts/benchmark_vs_baseline.py --provider deepseek --mode urls --limit 8 --out-prefix final_urls` against an equal closed-world single-pass baseline (`eval/blind_benchmark.json`: 5 conflict traps + 3 consensus controls). Full raw outputs live in `eval/results/final_urls_comparison.json` and `eval/results/search_v5_comparison.json`.
+
+| Metric (`urls` mode, identical Tier 1 seed URLs) | Baseline (1-pass) | VeriMesh (3-stage + PDF drilldown) |
+| :--- | ---: | ---: |
+| `fact_recall` (automated rubric) | 4/16 (25.0%) | **13/16 (81.2%)** |
+| `fact_recall` (strict manual audit) | 1/16 (6.2%) | **12/16 (75.0%)** |
+| `abstained_count` | 6/8 | **1/8** |
+| `tier1_sources_total` | 9 | **26** |
+| `conflict_recall` / `false_positive_conflicts` | 0/5 / 0/3 | **2/5 / 0/3** |
+| `out_of_range_citations_total` / `memory_leak_count` | 0 / 0 | **0 / 0** |
+| `grounding_ok_rate` | 6/8 | **8/8** |
+| `p50_latency_ms` | 2,224 ms | 9,140 ms |
+| `total_tokens` (exact API `usage`) | 8,113 | 25,872 |
+| Tokens per verified manual fact | 8,113 | **2,156 (3.8× cheaper)** |
+
+> **Honest retrieval caveat (`search` mode without `TAVILY_API_KEY`):** In challenged networks where DuckDuckGo returns `202/403`, Bing redirects to `cn.bing.com` (rejected), and Google News RSS links are encrypted redirects, zero-key scraping yielded `0` Tier 1 direct URLs (`search_v5`: VeriMesh `3/16` vs Baseline `0/16`, `0` memory leaks, `8/8` grounding OK, `18,481` tokens). Configure `TAVILY_API_KEY` in `.env` for reliable open-web Tier 1 discovery.
 
 ## Quick Start
 ```bash

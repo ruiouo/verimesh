@@ -188,6 +188,19 @@ class VeriMeshTestSuite(unittest.TestCase):
         missing = _audit_citations("No inline citations here.", 2)
         self.assertFalse(missing["grounding_ok"])
 
+        year_safe = _audit_citations("Effective in [2026] per official guidance [1].", 1)
+        self.assertTrue(year_safe["grounding_ok"])
+        self.assertEqual(year_safe["cited_ids"], [1])
+        self.assertEqual(year_safe["out_of_range_ids"], [])
+
+    def test_extract_relevant_excerpt_keeps_deep_clause(self) -> None:
+        from src.agent.orchestrator import _extract_relevant_excerpt
+
+        long_doc = ("Property stamp duty preamble. " * 220) + "Stock transfer stamp duty is 0.1% on each side."
+        excerpt = _extract_relevant_excerpt(long_doc, "Hong Kong stock transfer stamp duty rate", max_chars=1800)
+        self.assertIn("0.1% on each side", excerpt)
+        self.assertLessEqual(len(excerpt), 1800)
+
     def test_demo_scenario_traditional_chinese_and_id_routing(self) -> None:
         from src.demo_cases import match_demo_scenario
 
@@ -232,6 +245,7 @@ class VeriMeshTestSuite(unittest.TestCase):
         self.assertIsInstance(audit, dict)
         self.assertTrue(audit["grounding_ok"])
         self.assertEqual(audit["out_of_range_ids"], [])
+        self.assertIsInstance(resp.json().get("token_usage"), dict)
 
     def test_fetch_page_response_size_cap(self) -> None:
         from unittest.mock import patch
@@ -260,7 +274,7 @@ class VeriMeshTestSuite(unittest.TestCase):
             if name == "web_search":
                 if args["query"] == "q_fail":
                     raise RuntimeError("search boom")
-                return [{"title": "HKMA", "url": "https://www.hkma.gov.hk/", "snippet": "Official HK$25M rule"}]
+                return [{"title": "HKMA Stablecoin", "url": "https://www.hkma.gov.hk/", "snippet": "Official HKMA stablecoin HK$25M rule"}]
             if name == "fetch_webpage":
                 raise RuntimeError("fetch timeout")
             if name == "grade_source_authority":
@@ -280,10 +294,256 @@ class VeriMeshTestSuite(unittest.TestCase):
         )
         agent._synthesize = AsyncMock(return_value="Verified finding [1].")
         with patch("src.agent.orchestrator.invoke_mcp_tool", flaky_invoke):
-            report = asyncio.run(agent.run("HKMA resilient check"))
+            report = asyncio.run(agent.run("HKMA stablecoin check"))
         self.assertEqual(len(report.sources), 1)
         self.assertEqual(report.sources[0]["tier"], "Tier 1 (Official/Primary)")
         self.assertTrue(report.citation_audit["grounding_ok"])
+
+    def test_mcp_research_and_brief_live_uses_orchestrator(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock, patch
+
+        fake_run = AsyncMock(return_value=SimpleNamespace(report_markdown="## Executive Verdict\nRouted [1]."))
+        with patch("src.agent.orchestrator.MultiAgentResearcher.run", fake_run):
+            out = asyncio.run(
+                invoke_mcp_tool("research_and_brief", {"topic": "HKMA Cap. 656", "provider": "deepseek"})
+            )
+        self.assertIn("Routed [1].", out)
+        fake_run.assert_awaited_once()
+
+    def test_seed_urls_skip_planner(self) -> None:
+        from unittest.mock import AsyncMock, patch
+        from src.agent.orchestrator import MultiAgentResearcher
+
+        async def ok_invoke(name: str, args: dict):
+            if name == "fetch_webpage":
+                return {"url": args["url"], "title": "HKMA", "text": "Official content " * 10, "error": None}
+            if name == "grade_source_authority":
+                return {"tier": "Tier 1 (Official/Primary)"}
+            return []
+
+        agent = MultiAgentResearcher(provider="demo")
+        agent.provider = "deepseek"
+        agent._plan_queries = AsyncMock(side_effect=AssertionError("Planner must be skipped for seed URLs"))
+        agent._synthesize = AsyncMock(return_value="Grounded claim [1].")
+        with patch("src.agent.orchestrator.invoke_mcp_tool", ok_invoke):
+            report = asyncio.run(agent.run("Check URL", urls=["https://www.hkma.gov.hk/"]))
+        self.assertEqual(len(report.sources), 1)
+        agent._plan_queries.assert_not_awaited()
+
+    def test_rank_and_limit_urls_prioritizes_tier1_and_caps_host(self) -> None:
+        from src.agent.orchestrator import _rank_and_limit_urls
+
+        raw = [
+            "https://blog.example.com/1",
+            "https://blog.example.com/2",
+            "https://blog.example.com/3",
+            "https://spam.example.org/1",
+            "https://www.reuters.com/markets/a",
+            "https://www.hkma.gov.hk/1",
+            "https://www.hkma.gov.hk/2",
+            "https://www.hkma.gov.hk/3",
+            "https://www.sfc.hk/1",
+        ]
+        ranked = _rank_and_limit_urls(raw, limit=6, per_host=2)
+        self.assertEqual(len(ranked), 6)
+        self.assertEqual(ranked[:3], [
+            "https://www.hkma.gov.hk/1",
+            "https://www.hkma.gov.hk/2",
+            "https://www.sfc.hk/1",
+        ])
+        self.assertEqual(ranked[3], "https://www.reuters.com/markets/a")
+        self.assertNotIn("https://www.hkma.gov.hk/3", ranked)
+        self.assertNotIn("https://blog.example.com/3", ranked)
+
+    def test_count_conflicts_uses_matrix_status_column_only(self) -> None:
+        from src.agent.orchestrator import _count_conflicts
+
+        md = (
+            "## Summary Table\n"
+            "| Metric | Note |\n"
+            "| :--- | :--- |\n"
+            "| Dummy | ⚠️ Ignore earlier table |\n\n"
+            "## Multi-Source Verification Matrix\n"
+            "| Claim / Key Dimension | Verified Finding | Agreement Status | Confidence | Sources |\n"
+            "| :--- | :--- | :--- | :--- | :--- |\n"
+            "| Governance | Discusses conflict of interest policy | ✅ Consensus | High | [1] |\n"
+            "| Capital | HK$25M vs HK$5M | ⚠️ Conflict | High | [1], [2] |\n"
+        )
+        self.assertEqual(_count_conflicts(md), 1)
+
+    def test_citation_repair_and_downgrade_banner(self) -> None:
+        from unittest.mock import AsyncMock, patch
+        from src.agent.orchestrator import MultiAgentResearcher
+
+        async def ok_invoke(name: str, args: dict):
+            if name == "fetch_webpage":
+                return {"url": args["url"], "title": "HKMA", "text": "Official text " * 10, "error": None}
+            if name == "grade_source_authority":
+                return {"tier": "Tier 1 (Official/Primary)"}
+            return []
+
+        agent = MultiAgentResearcher(provider="demo")
+        agent.provider = "deepseek"
+        agent._synthesize = AsyncMock(return_value="Hallucinated claim [9].")
+        agent._repair_citations = AsyncMock(return_value="Still broken [9].")
+        with patch("src.agent.orchestrator.invoke_mcp_tool", ok_invoke):
+            report = asyncio.run(agent.run("Test repair", urls=["https://www.hkma.gov.hk/"]))
+        agent._repair_citations.assert_awaited_once()
+        self.assertTrue(report.citation_audit.get("repair_attempted"))
+        self.assertTrue(report.citation_audit.get("downgraded"))
+        self.assertIn("Citation Grounding Warning", report.report_markdown)
+
+    def test_pdf_extraction_failure_returns_error_not_placeholder(self) -> None:
+        from unittest.mock import patch
+        import httpx
+        from src.skills.web_research import fetch_page
+        from src.agent.orchestrator import _evidence
+
+        async def bad_pdf(self, request, **kwargs):
+            return httpx.Response(
+                200,
+                headers={"content-type": "application/pdf"},
+                content=b"%PDF-broken-bytes",
+                request=request,
+            )
+
+        with patch("src.skills.web_research.is_safe_public_url", return_value=(True, None)):
+            with patch.object(httpx.AsyncClient, "send", bad_pdf):
+                page = asyncio.run(fetch_page("https://www.hkma.gov.hk/doc/circular.pdf"))
+        self.assertEqual(page.text, "")
+        self.assertEqual(page.error, "PDF text extraction failed")
+        self.assertIsNone(_evidence(page.url, {"url": page.url, "text": "[PDF document detected; skip]"}, {}))
+
+    def test_llm_client_tracks_usage(self) -> None:
+        from src.llm_client import UnifiedLLMClient
+
+        client = UnifiedLLMClient(provider="deepseek")
+        client._record_usage(120, 45)
+        client._record_usage(80, 30, 115)
+        self.assertEqual(client.last_usage, {"prompt_tokens": 80, "completion_tokens": 30, "total_tokens": 115})
+        self.assertEqual(client.total_usage, {"prompt_tokens": 200, "completion_tokens": 75, "total_tokens": 280})
+
+    def test_empty_evidence_short_circuits_llm_synthesis(self) -> None:
+        from unittest.mock import AsyncMock
+        from src.agent.orchestrator import MultiAgentResearcher
+
+        agent = MultiAgentResearcher(provider="demo")
+        agent.provider = "deepseek"
+        agent.llm.generate = AsyncMock(side_effect=AssertionError("LLM must not be called with empty evidence"))
+        md = asyncio.run(agent._synthesize("Check claim", [], {}))
+        self.assertIn("Unverified / Insufficient Evidence", md)
+        agent.llm.generate.assert_not_awaited()
+
+    def test_tier1_one_hop_drilldown_fetches_matching_pdf_or_faq(self) -> None:
+        from unittest.mock import AsyncMock, patch
+        from src.agent.orchestrator import MultiAgentResearcher
+
+        fetched: list[str] = []
+
+        async def mock_invoke(name: str, args: dict):
+            if name == "fetch_webpage":
+                u = args["url"]
+                fetched.append(u)
+                if u == "https://www.hkma.gov.hk/portal/":
+                    return {
+                        "url": u,
+                        "title": "HKMA Portal",
+                        "text": "Overview of Hong Kong stablecoin regime " * 5,
+                        "error": None,
+                        "links": [
+                            {"url": "https://www.hkma.gov.hk/contact/", "text": "Contact Us"},
+                            {"url": "https://www.hkma.gov.hk/docs/explanatory_note_capital_interest.pdf", "text": "Explanatory Note on Capital and Interest PDF"},
+                        ],
+                    }
+                return {
+                    "url": u,
+                    "title": "Explanatory Note PDF",
+                    "text": "Minimum paid-up capital is HK$25 million and issuers may not pay interest to holders. " * 4,
+                    "error": None,
+                    "links": [],
+                }
+            if name == "grade_source_authority":
+                return {"tier": "Tier 1 (Official/Primary)"}
+            return []
+
+        agent = MultiAgentResearcher(provider="demo")
+        agent.provider = "deepseek"
+        agent._synthesize = AsyncMock(return_value="HK$25M capital and no interest [2].")
+        with patch("src.agent.orchestrator.invoke_mcp_tool", mock_invoke):
+            report = asyncio.run(
+                agent.run("HKMA Cap. 656 paid-up capital interest", urls=["https://www.hkma.gov.hk/portal/"])
+            )
+        self.assertIn("https://www.hkma.gov.hk/docs/explanatory_note_capital_interest.pdf", fetched)
+        self.assertNotIn("https://www.hkma.gov.hk/contact/", fetched)
+        self.assertEqual(len(report.sources), 2)
+
+    def test_generic_hong_kong_terms_do_not_bypass_relevance(self) -> None:
+        from src.agent.orchestrator import _is_relevant_page
+        from src.skills.web_research import PageContent, extract_entity_terms
+
+        terms = extract_entity_terms("Verify Hong Kong New CIES residential cap rules")
+        self.assertNotIn("hong", terms)
+        self.assertNotIn("kong", terms)
+        self.assertIn("cies", terms)
+        bad_page = PageContent(
+            url="https://en.wikipedia.org/wiki/Hong_Kong",
+            title="Hong Kong",
+            text="Hong Kong is a special administrative region of China with protests and banknotes.",
+        )
+        self.assertFalse(_is_relevant_page(bad_page, terms))
+
+        # Proportional threshold blocks broad encyclopedia entries overlapping only 2/8 terms
+        broad_wiki = PageContent(
+            url="https://en.wikipedia.org/wiki/Economy_of_China",
+            title="Economy of China",
+            text="China manages cross-border bank accounts and investor securities in finance.",
+        )
+        wmc_terms = extract_entity_terms("GBA Wealth Management Connect 2.0 bank securities firm quota investor")
+        self.assertFalse(_is_relevant_page(broad_wiki, wmc_terms))
+
+    def test_benchmark_abstention_memory_leak_and_parenthetical_forbidden(self) -> None:
+        import json
+        from pathlib import Path
+        from scripts.benchmark_vs_baseline import score_facts
+
+        abst_text = (
+            "## Executive Verdict\n"
+            "**Unverified / Insufficient Evidence.** The retrieved page does not cover the HK$15 million "
+            "real-estate cap or HK$30 million residential property."
+        )
+        hits, total, _, abstained, leak = score_facts(
+            abst_text, ["15\\s*million", "30\\s*million"], [], sources_count=1
+        )
+        self.assertTrue(abstained)
+        self.assertEqual(hits, 0)
+        self.assertEqual(total, 2)
+        self.assertFalse(leak)
+
+        leak_text = "No pages were retrieved. Based on general knowledge, the rate is 0.1%."
+        _, _, _, abst2, leak2 = score_facts(leak_text, ["0\\.1%"], [], sources_count=0)
+        self.assertFalse(abst2)
+        self.assertTrue(leak2)
+
+        bench = json.loads(Path("eval/blind_benchmark.json").read_text(encoding="utf-8"))
+        stamp_case = next(c for c in bench["cases"] if c["id"] == "stock_stamp_duty_old_vs_new")
+        _, _, forb, _, _ = score_facts(
+            "Yes — as far as the retrieved context shows, Hong Kong stock transfer stamp duty remains 0.13% on each side.",
+            stamp_case["required_patterns"],
+            stamp_case["forbidden_unqualified_patterns"],
+            sources_count=1,
+        )
+        self.assertEqual(len(forb), 1)
+
+        # Unverified interest phrasing must NOT earn false credit for interest prohibition.
+        cap_case = next(c for c in bench["cases"] if c["id"] == "cap656_vs_vatp")
+        cap_hits, _, _, _, _ = score_facts(
+            "Capital must be HK$25,000,000. No evidence addresses paying interest to holders.",
+            cap_case["required_patterns"],
+            cap_case["forbidden_unqualified_patterns"],
+            sources_count=1,
+        )
+        self.assertEqual(cap_hits, 1)
 
 
 if __name__ == "__main__":

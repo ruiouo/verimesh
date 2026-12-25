@@ -10,11 +10,10 @@ try:
 except ImportError:  # pragma: no cover - compatibility with mcp 1.x
     from mcp.server.fastmcp import FastMCP as MCPServer  # type: ignore[assignment]
 
-from src.llm_client import Provider, UnifiedLLMClient
+from src.llm_client import Provider
 from src.skills.web_research import (
     evaluate_source_tier,
     fetch_page,
-    fetch_pages,
     search_web_resilient,
 )
 
@@ -23,20 +22,29 @@ mcp = MCPServer("verimesh-research-mcp")
 
 @mcp.tool()
 async def web_search(query: str, max_results: int = 5) -> list[dict[str, str]]:
-    """Search the public web for a query and return titles, URLs, and snippets."""
+    """Search the public web for a query and return titles, URLs, snippets, and publisher URLs."""
     results = await search_web_resilient(query, max_results=max_results)
-    return [{"title": r.title, "url": r.url, "snippet": r.snippet} for r in results]
+    return [
+        {
+            "title": r.title,
+            "url": r.url,
+            "snippet": r.snippet,
+            "publisher_url": r.publisher_url,
+        }
+        for r in results
+    ]
 
 
 @mcp.tool()
-async def fetch_webpage(url: str, max_chars: int = 8000) -> dict[str, str | None]:
-    """Fetch a webpage or JSON endpoint and extract clean readable text."""
+async def fetch_webpage(url: str, max_chars: int = 8000) -> dict[str, Any]:
+    """Fetch a webpage, PDF, or JSON endpoint and extract readable text plus same-domain links."""
     page = await fetch_page(url, max_chars=max_chars)
     return {
         "url": page.url,
         "title": page.title,
         "text": page.text,
         "error": page.error,
+        "links": page.links or [],
     }
 
 
@@ -52,36 +60,11 @@ async def research_and_brief(
     urls: list[str] | None = None,
     provider: Provider = "deepseek",
 ) -> str:
-    """Research a topic via VeriMesh (supports demo zero-quota replay and live MCP verification)."""
-    if provider == "demo":
-        from src.agent.orchestrator import MultiAgentResearcher
+    """Research a topic via VeriMesh's 3-stage pipeline (supports demo replay and live MCP verification)."""
+    from src.agent.orchestrator import MultiAgentResearcher
 
-        report = await MultiAgentResearcher(provider="demo").run(topic=topic, urls=urls)
-        return report.report_markdown
-
-    target_urls = list(urls or [])[:10]
-    if not target_urls:
-        search_hits = await search_web_resilient(topic, max_results=4)
-        target_urls = [hit.url for hit in search_hits]
-
-    pages = await fetch_pages(target_urls, max_chars=5000) if target_urls else []
-    evidence_blocks = []
-    for idx, page in enumerate(pages, start=1):
-        if page.error or not page.text:
-            continue
-        tier = evaluate_source_tier(page.url)
-        evidence_blocks.append(f"[{idx}] {page.title} ({tier} — {page.url})\n{page.text[:3500]}")
-
-    evidence_text = "\n\n---\n\n".join(evidence_blocks) or "No external pages could be fetched."
-    llm = UnifiedLLMClient(provider=provider)
-    return await llm.generate(
-        system_prompt=(
-            "You are a rigorous financial & regulatory research analyst. Synthesize a concise, "
-            "structured brief with citations like [1], [2]. Flag any conflicting figures explicitly. "
-            "Do not invent facts outside the provided evidence."
-        ),
-        user_prompt=f"Topic: {topic}\n\nEvidence:\n{evidence_text}",
-    )
+    report = await MultiAgentResearcher(provider=provider).run(topic=topic, urls=urls)
+    return report.report_markdown
 
 
 async def invoke_mcp_tool(name: str, arguments: dict[str, Any]) -> Any:

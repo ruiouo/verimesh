@@ -36,6 +36,25 @@ class UnifiedLLMClient:
         self.model = model.strip() if model and model.strip() else None
         self.api_key = api_key.strip() if api_key and api_key.strip() else None
         self.base_url = base_url.strip() if base_url and base_url.strip() else None
+        self.last_usage: dict[str, int] = {
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "total_tokens": 0,
+        }
+        self.total_usage: dict[str, int] = {
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "total_tokens": 0,
+        }
+
+    def _record_usage(self, prompt_tokens: int, completion_tokens: int, total_tokens: int | None = None) -> None:
+        p = max(0, int(prompt_tokens or 0))
+        c = max(0, int(completion_tokens or 0))
+        t = max(0, int(total_tokens if total_tokens is not None else p + c))
+        self.last_usage = {"prompt_tokens": p, "completion_tokens": c, "total_tokens": t}
+        self.total_usage["prompt_tokens"] += p
+        self.total_usage["completion_tokens"] += c
+        self.total_usage["total_tokens"] += t
 
     async def generate(self, system_prompt: str, user_prompt: str, temperature: float = 0.3) -> str:
         """Generate a response from the configured LLM provider."""
@@ -81,6 +100,13 @@ class UnifiedLLMClient:
                     {"role": "user", "content": user_prompt},
                 ],
             )
+        usage = getattr(response, "usage", None)
+        if usage is not None:
+            self._record_usage(
+                getattr(usage, "prompt_tokens", 0) or 0,
+                getattr(usage, "completion_tokens", 0) or 0,
+                getattr(usage, "total_tokens", None),
+            )
         return (response.choices[0].message.content or "").strip()
 
     async def _generate_gemini(self, system_prompt: str, user_prompt: str, temperature: float) -> str:
@@ -101,4 +127,11 @@ class UnifiedLLMClient:
                 temperature=temperature,
             ),
         ), timeout=45)
+        meta = getattr(response, "usage_metadata", None)
+        if meta is not None:
+            self._record_usage(
+                getattr(meta, "prompt_token_count", 0) or 0,
+                getattr(meta, "candidates_token_count", 0) or 0,
+                getattr(meta, "total_token_count", None),
+            )
         return (response.text or "").strip()
