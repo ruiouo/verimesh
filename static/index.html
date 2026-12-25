@@ -93,8 +93,12 @@
     }
     .row {
       display: grid;
-      grid-template-columns: 1fr 250px;
+      grid-template-columns: 1fr 295px;
       gap: 14px;
+    }
+    .row input, .row select {
+      height: 42px;
+      line-height: 1.2;
     }
     .byok-grid {
       display: grid;
@@ -237,6 +241,46 @@
       align-items: start;
     }
     .grid-results > * { min-width: 0; }
+    @media (min-width: 901px) {
+      .sources-panel {
+        position: sticky;
+        top: 18px;
+        max-height: calc(100vh - 36px);
+        overflow-y: auto;
+      }
+    }
+    #open-agentic-web #agent-app {
+      --ns-fg: #e2e8f0;
+      --ns-header-fg: #e2e8f0;
+      --ns-muted: #cbd5e1;
+      --ns-border: #334155;
+      --ns-bg: #0f172a;
+      --ns-panelbg: #1e293b;
+      --ns-msgbg: #1e293b;
+      color: var(--ns-fg);
+    }
+    #open-agentic-web .ns-anode,
+    #open-agentic-web .ns-modal-card,
+    #open-agentic-web .ns-consent,
+    #open-agentic-web .ns-widget,
+    #open-agentic-web .ns-tbox,
+    #open-agentic-web .ns-row,
+    #open-agentic-web .ns-row pre { color: #0f172a; }
+    #open-agentic-web .ns-anode .ns-arole,
+    #open-agentic-web .ns-anode .ns-aaddr { color: #475569; }
+    #open-agentic-web .ns-key-providers a {
+      background: #0f172a;
+      color: #7dd3fc;
+      border-color: #38bdf8;
+    }
+    #open-agentic-web .ns-key-help > a,
+    #open-agentic-web .ns-openrouter-key a,
+    #open-agentic-web .ns-otari-key a { color: #38bdf8; }
+    #open-agentic-web input, #open-agentic-web textarea, #open-agentic-web select {
+      width: auto;
+      min-width: 220px;
+      margin-bottom: 6px;
+    }
     @media (max-width: 900px) {
       .row, .pipeline, .grid-results, .byok-grid { grid-template-columns: 1fr; }
     }
@@ -472,7 +516,7 @@
         <div id="report-container" class="report-body"></div>
       </div>
 
-      <div class="card">
+      <div class="card sources-panel">
         <h3 style="margin-top:0;" data-i18n="cards">Source Provenance Cards</h3>
         <div id="sourcesBox"></div>
       </div>
@@ -489,8 +533,8 @@
       topic: ["Claim or research question","待核验的说法或研究问题","待核查的說法或研究問題"],
       hint: ["Enter a financial or regulatory claim…","输入金融或监管相关说法…","輸入金融或監管相關說法…"],
       provider: ["Model / execution mode","模型与运行模式","模型及執行模式"],
-      demo: ["Demo sandbox · no quota used","演示沙盒 · 不消耗额度","示範沙盒 · 不扣減配額"],
-      live: ["Live · key required","联网 · 需密钥","即時搜尋 · 需金鑰"],
+      demo: ["Demo sandbox · no quota","演示沙盒 · 不消耗额度","示範沙盒 · 不扣減配額"],
+      live: ["Live · .env / BYOK","联网 · 留空读 .env","即時搜尋 · 留空讀 .env"],
       apiKey: ["API key · saved in this browser","API 密钥 · 保存在本地浏览器","API 金鑰 · 儲存於此瀏覽器"],
       keyHint: ["Blank uses server default","留空使用服务器默认值","留空使用伺服器預設值"],
       baseUrl: ["Custom base URL (optional)","自定义基础网址（可选）","自訂基礎網址（選填）"],
@@ -527,6 +571,9 @@
       tier2: ["Tier 2 Financial/Institutional","二级 财经／机构","第二級 財經／機構"],
       tier3: ["Tier 3 Web","三级 网络","第三級 網絡"],
       connect: ["Quick-Connect","快速连接","快速連接"],
+      compatTitle: ["Open Agentic Web Runtime (Protocol Compatibility Panel)","开放智能体网络兼容面板（供自动检测器使用）","開放智能體網絡相容面板（供自動檢測器使用）"],
+      compatNote: ["For external browser agents / challenge conformance checks only (keys stay in the browser worker). Humans should use the main panel above.","仅供外部浏览器智能体 / 赛题自动合规检测使用（密钥仅在浏览器沙盒内运行）。日常核验请直接使用上方主面板。","僅供外部瀏覽器智能體／賽題自動合規檢測使用（金鑰只於瀏覽器沙盒內執行）。日常核查請直接使用上方主面板。"],
+      compatSettings: ["⚙ BYOK Model Settings","⚙ 浏览器沙盒密钥设置 (BYOK)","⚙ 瀏覽器沙盒金鑰設定 (BYOK)"],
       copy: ["Copy curl","复制 curl","複製 curl"],
       copied: ["Copied","已复制","已複製"],
       manual: ["Selected · copy manually","已选中，请手动复制","已選取，請手動複製"],
@@ -1034,10 +1081,11 @@
   </script>
 
   <section id="open-agentic-web" style="max-width:1180px;margin:24px auto 40px;padding:18px 20px;border:1px solid rgba(148,163,184,0.22);border-radius:14px;background:rgba(15,23,42,0.72);color:#e2e8f0;">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
       <div>
-        <strong style="font-size:15px;">Open Agentic Web Runtime (BYOK Browser Agent)</strong>
-        <div id="open-agentic-status" role="status" style="font-size:12px;color:#94a3b8;margin-top:2px;">Connecting browser agent runtime...</div>
+        <strong style="font-size:15px;" data-i18n="compatTitle">Open Agentic Web Runtime (Protocol Compatibility Panel)</strong>
+        <div style="font-size:12px;color:#cbd5e1;margin-top:3px;" data-i18n="compatNote">For external browser agents / challenge conformance checks only (keys stay in the browser worker). Humans should use the main panel above.</div>
+        <div id="open-agentic-status" role="status" style="font-size:12px;color:#94a3b8;margin-top:3px;">Connecting browser agent runtime...</div>
       </div>
       <a href="/verimesh.network.json" target="_blank" rel="noopener" style="font-size:12px;color:#38bdf8;text-decoration:none;">GET /verimesh.network.json ↗</a>
     </div>
@@ -1046,7 +1094,7 @@
       <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:10px;">
         <div data-ns-slot="agents"></div>
         <details style="font-size:12px;">
-          <summary style="cursor:pointer;">⚙ BYOK Model Settings</summary>
+          <summary style="cursor:pointer;" data-i18n="compatSettings">⚙ BYOK Model Settings</summary>
           <div data-ns-slot="settings"></div>
         </details>
       </div>

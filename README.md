@@ -30,7 +30,7 @@ pinned: false
 - **Deterministic Citation Grounding Audit:** Automatically verifies every inline `[N]` citation against retrieved sources (`citation_audit.grounding_ok`) and unifies matrix conflict counting across Demo and Live modes.
 
 ## Closed-World Blind Benchmark (`deepseek-chat`, 8 HK Regulatory Cases)
-Reproducible via `python scripts/benchmark_vs_baseline.py --provider deepseek --mode urls --limit 8 --out-prefix perf_urls` (cache cleared before every case for fair cold measurement) against an equal closed-world single-pass baseline (`eval/blind_benchmark.json`: 5 conflict traps + 3 consensus controls). Full raw outputs live in `eval/results/perf_urls_comparison.json` and `eval/results/search_v5_comparison.json`.
+Reproducible via `python scripts/benchmark_vs_baseline.py --provider deepseek --mode urls --limit 8 --out-prefix perf_urls` (or `--mode search --out-prefix search_tavily` with `TAVILY_API_KEY`; cache cleared before every case for fair cold measurement) against an equal closed-world single-pass baseline (`eval/blind_benchmark.json`: 5 conflict traps + 3 consensus controls). Full raw outputs live in `eval/results/perf_urls_comparison.json`, `eval/results/search_tavily_comparison.json`, and `eval/results/search_v5_comparison.json`.
 
 | Metric (`urls` mode, cold, identical Tier 1 seed URLs) | Baseline (1-pass) | VeriMesh (3-stage + PDF drilldown) |
 | :--- | ---: | ---: |
@@ -45,6 +45,17 @@ Reproducible via `python scripts/benchmark_vs_baseline.py --provider deepseek --
 | Tokens per verified fact (auto) | 2,035 | **1,781** |
 
 - **Warm-cache repeat latency (`new_cies`, 15-min TTL LRU + keep-alive HTTP pool):** `10,188 ms` cold → **`3,137 ms` warm (`3.25×` faster)**.
+
+| Metric (`search` mode, cold, with `TAVILY_API_KEY`) | Baseline (1-pass) | VeriMesh (3-stage + PDF drilldown) |
+| :--- | ---: | ---: |
+| `fact_recall` (automated rubric) | 13/16 (81.2%) | **14/16 (87.5%)** |
+| `tier1_sources_total` | 2 | **32** |
+| `conflict_recall` / `false_positive_conflicts` | 1/5 / 0/3 | **2/5 / 2/3*** |
+| `out_of_range_citations_total` / `memory_leak_count` / `forbidden` | 0 / 0 / 0 | **0 / 0 / 0** |
+| `grounding_ok_rate` | 8/8 | **8/8** |
+| `p50_latency_ms` / `total_tokens` (exact API `usage`) | 9,688 ms / 12,380 | **13,412 ms / 40,240** |
+
+*\*Manual audit notes (`search_tavily_comparison.json`):* In open-web search, VeriMesh pulled **16× more Tier 1 official sources/PDFs** (`32` vs `2`), costing `3.25×` tokens (`1.38×` p50 latency). The two automated `false_positive_conflicts` were genuine evidence discrepancies rather than hallucinations: `new_cies_total_consensus` flagged a real net-asset look-back change between a Dec 2023 press release (`2 years`) and the updated Scheme Rules PDF (`6 months`), and `stock_stamp_duty_buyer_seller` noted retrieved Tier 1 stopped at 2021's `0.13%` while Tier 3 cited 2023's `0.1%`. Conversely, `new_cies_residential_cap` answered correctly (`No — HK$10M cap`, `3/3` facts) but labeled the row `Consensus`, and `wmc2_dual_channel_quota` abstained rather than trusting a lone Tier 3 snippet.
 
 > **Honest retrieval caveat (`search` mode without `TAVILY_API_KEY`):** In challenged networks where DuckDuckGo returns `202/403`, Bing redirects to `cn.bing.com` (rejected), and Google News RSS links are encrypted redirects, zero-key scraping yielded `0` Tier 1 direct URLs (`search_v5`: VeriMesh `3/16` vs Baseline `0/16`, `0` memory leaks, `8/8` grounding OK, `18,481` tokens). Configure `TAVILY_API_KEY` in `.env` for reliable open-web Tier 1 discovery.
 
